@@ -1,0 +1,12 @@
+# Rust / Tauri build artifacts
+src-tauri/target/
+target/
+
+# Node
+node_modules/
+
+# Generated benchmark lines live under the data root (~/Cove), never in-repo
+*.jsonl
+
+# macOS
+.DS_Store
