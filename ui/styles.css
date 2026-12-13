@@ -143,9 +143,10 @@ body {
 .col .row .more { color: var(--text-dim); font-size: 11px; }
 .col .row.sel .more { color: rgba(255,255,255,0.85); }
 
-/* search results */
+/* search results / simple lists */
 .view-search { padding: 8px 0; }
-.view-search .path { color: var(--text-dim); font-size: 11px; }
+.view-list .row .path { color: var(--text-dim); font-size: 11px; }
+.view-list .row.sel .path { color: rgba(255, 255, 255, 0.8); }
 
 /* ---------------- statusbar ---------------- */
 #status {

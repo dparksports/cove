@@ -1,25 +1,33 @@
-// Cove Finder — v0.1 commit 1 of the UI: list view, navigation, breadcrumbs.
-// Icon/column views, context menus, drag-drop, preview and search follow in
-// the next commit.
-import { joinRel, parentRel, baseName, compareEntries, formatBytes, formatDate, esc } from './core.mjs';
+// Cove Finder — v0.1 complete UI.
+// Views: list (windowed), icons (chunk-paged), columns. Context menus,
+// drag & drop (internal + external import), previews, Recents/Trash,
+// search, settings (accent theme token).
+import {
+  joinRel, parentRel, baseName, compareEntries, formatBytes, formatDate,
+  esc, previewKind, mimeFor, uniqueName,
+} from './core.mjs';
 
 const inv = (cmd, args = {}) => window.__TAURI__.core.invoke(cmd, args);
 const $ = (s) => document.querySelector(s);
 
+const ROW = 30;
+
 const state = {
-  cwd: '', // rel path under root; '' = root
+  cwd: '',
   entries: [],
   history: [],
   future: [],
-  selected: new Set(),
+  selected: new Set(), // names within cwd (list/icons views)
+  selCol: null,        // selected rel (columns view)
   view: 'list',
-  special: null, // 'recents' | 'trash' | 'search'
+  special: null,       // null | 'recents' | 'trash' | 'search'
   searchHits: [],
   searchQuery: '',
-  columns: [], // column-view chain of {rel, entries}
+  clipboard: null,     // {op:'copy'|'cut', rel}
+  app: { accent: '#0a84ff', recents: [] },
 };
 
-const ROW = 30;
+// ------------------------------------------------------------ utilities
 
 function toast(msg) {
   const t = $('#toast');
@@ -29,23 +37,82 @@ function toast(msg) {
   toast._t = setTimeout(() => t.classList.add('hidden'), 2400);
 }
 
+function relOf(name) {
+  return joinRel(state.cwd, name);
+}
+
+function selectedRels() {
+  return [...state.selected].map(relOf);
+}
+
+async function try_(p, label) {
+  try {
+    return await p;
+  } catch (e) {
+    toast(`${label}: ${e}`);
+    return null;
+  }
+}
+
+async function fileToB64(file) {
+  const buf = new Uint8Array(await file.arrayBuffer());
+  let bin = '';
+  const CH = 0x8000;
+  for (let i = 0; i < buf.length; i += CH) {
+    bin += String.fromCharCode(...buf.subarray(i, i + CH));
+  }
+  return btoa(bin);
+}
+
+// ------------------------------------------------------------ app state
+
+function applyAccent(hex) {
+  state.app.accent = hex;
+  document.documentElement.style.setProperty('--accent', hex);
+}
+
+async function bootAppState() {
+  const saved = await try_(inv('state_load'), 'Could not load settings');
+  if (saved && typeof saved === 'object') {
+    if (typeof saved.accent === 'string') state.app.accent = saved.accent;
+    if (Array.isArray(saved.recents)) state.app.recents = saved.recents;
+  }
+  const ls = localStorage.getItem('cove.accent');
+  if (ls) state.app.accent = ls;
+  applyAccent(state.app.accent);
+}
+
+async function persistAppState() {
+  localStorage.setItem('cove.accent', state.app.accent);
+  await try_(inv('state_save', {
+    v: { accent: state.app.accent, recents: state.app.recents },
+  }), 'Could not save settings');
+}
+
+async function pushRecent(rel) {
+  state.app.recents = [rel, ...state.app.recents.filter((r) => r !== rel)].slice(0, 20);
+  await persistAppState();
+}
+
 // ------------------------------------------------------------ navigation
 
 async function load(rel, { push = true } = {}) {
-  try {
-    state.entries = await inv('list_dir', { rel });
-  } catch (e) {
-    toast(`Could not open “${rel}”: ${e}`);
-    return;
-  }
+  const entries = await try_(inv('list_dir', { rel }), `Could not open “${rel}”`);
+  if (entries === null) return;
   if (push && state.cwd !== rel) {
     state.history.push(state.cwd);
     state.future = [];
   }
   state.cwd = rel;
-  state.special = null;
+  state.entries = entries;
   state.selected.clear();
+  state.selCol = null;
+  state.special = null;
   render();
+}
+
+function reload() {
+  return load(state.cwd, { push: false });
 }
 
 function goBack() {
@@ -60,13 +127,263 @@ function goForward() {
   load(state.future.pop(), { push: false });
 }
 
-// ------------------------------------------------------------ rendering
+async function showSpecial(kind) {
+  if (kind === 'recents') {
+    state.special = 'recents';
+    state.selected.clear();
+    render();
+  } else if (kind === 'trash') {
+    const entries = await try_(inv('list_trash'), 'Could not read Trash');
+    if (entries === null) return;
+    state.special = 'trash';
+    state.entries = entries;
+    state.selected.clear();
+    render();
+  }
+}
+
+// ------------------------------------------------------------ modals
+
+function showModal(html) {
+  $('#modal-card').innerHTML = html;
+  $('#modal').classList.remove('hidden');
+}
+function closeModal() {
+  $('#modal').classList.add('hidden');
+  $('#modal-card').innerHTML = '';
+}
+
+function promptModal(title, initial, okLabel, onOk) {
+  showModal(`
+    <h3>${esc(title)}</h3>
+    <input class="rename" id="pm-input" value="${esc(initial)}" spellcheck="false" />
+    <div class="mrow">
+      <button data-act="cancel">Cancel</button>
+      <button data-act="ok" class="primary">${esc(okLabel)}</button>
+    </div>`);
+  const input = $('#pm-input');
+  input.focus();
+  input.select();
+  const submit = () => {
+    const v = input.value.trim();
+    if (!v) return;
+    closeModal();
+    onOk(v);
+  };
+  input.onkeydown = (ev) => {
+    if (ev.key === 'Enter') submit();
+    if (ev.key === 'Escape') closeModal();
+  };
+  $('#modal-card').onclick = (ev) => {
+    if (ev.target.dataset.act === 'cancel') closeModal();
+    if (ev.target.dataset.act === 'ok') submit();
+  };
+}
+
+function infoModal(name, e) {
+  showModal(`
+    <h3>${esc(name)}</h3>
+    <pre>kind:     ${e.kind === 'dir' ? 'Folder' : 'File'}
+size:     ${e.kind === 'file' ? formatBytes(e.size) : '--'}
+modified: ${formatDate(e.mtime)}
+where:    /${esc(state.cwd)}</pre>
+    <div class="mrow"><button data-act="close" class="primary">OK</button></div>`);
+  $('#modal-card').onclick = (ev) => {
+    if (ev.target.dataset.act === 'close') closeModal();
+  };
+}
+
+function previewModalText(name, content, truncated) {
+  showModal(`
+    <h3>${esc(name)}</h3>
+    <pre>${esc(content)}${truncated ? '\n\n… (truncated)' : ''}</pre>
+    <div class="mrow"><button data-act="close" class="primary">Close</button></div>`);
+  $('#modal-card').onclick = (ev) => {
+    if (ev.target.dataset.act === 'close') closeModal();
+  };
+}
+
+function previewModalImage(name, b64) {
+  showModal(`
+    <h3>${esc(name)}</h3>
+    <img class="preview-img" src="data:${mimeFor(name)};base64,${b64}" alt="${esc(name)}" />
+    <div class="mrow"><button data-act="close" class="primary">Close</button></div>`);
+  $('#modal-card').onclick = (ev) => {
+    if (ev.target.dataset.act === 'close') closeModal();
+  };
+}
+
+function settingsModal() {
+  const swatches = ['#0a84ff', '#5e5ce6', '#bf5af2', '#ff375f', '#ff9f0a', '#30d158', '#8e8e93'];
+  showModal(`
+    <h3>Appearance</h3>
+    <p style="color:var(--text-dim)">Accent — apps rebuilt from receipts will wear this too.</p>
+    <div class="swatches">
+      ${swatches.map((c) => `<div class="sw ${c === state.app.accent ? 'on' : ''}" data-c="${c}" style="background:${c}"></div>`).join('')}
+    </div>
+    <div class="mrow"><button data-act="close" class="primary">Done</button></div>`);
+  $('#modal-card').onclick = (ev) => {
+    const c = ev.target.dataset.c;
+    if (c) {
+      applyAccent(c);
+      persistAppState();
+      document.querySelectorAll('#modal-card .sw').forEach((el) => el.classList.toggle('on', el.dataset.c === c));
+    }
+    if (ev.target.dataset.act === 'close') closeModal();
+  };
+}
+
+// ------------------------------------------------------------ previews
+
+async function openRel(rel) {
+  const name = baseName(rel);
+  const kind = previewKind(name);
+  if (kind === null) {
+    toast(`No viewer yet for “${name.split('.').pop() || name}” files`);
+    return;
+  }
+  if (kind === 'text') {
+    const f = await try_(inv('read_text_file', { rel }), 'Could not read file');
+    if (f) {
+      previewModalText(name, f.content, f.truncated);
+      pushRecent(rel);
+    }
+  } else {
+    const b64 = await try_(inv('read_file_b64', { rel }), 'Could not read image');
+    if (b64) {
+      previewModalImage(name, b64);
+      pushRecent(rel);
+    }
+  }
+}
+
+// ------------------------------------------------------------ file ops
+
+function newFolder() {
+  promptModal('New Folder', 'untitled folder', 'Create', async (name) => {
+    await try_(inv('mkdir', { rel: joinRel(state.cwd, name) }), 'Could not create folder');
+    reload();
+  });
+}
+
+function newFile() {
+  promptModal('New Text File', 'untitled.txt', 'Create', async (name) => {
+    await try_(inv('write_text_file', { rel: joinRel(state.cwd, name), content: '' }), 'Could not create file');
+    reload();
+  });
+}
+
+function renameSelected(rowName) {
+  promptModal('Rename', rowName, 'Rename', async (newName) => {
+    const err = await try_(inv('rename_entry', { rel: relOf(rowName), newName }), 'Rename failed');
+    if (err === null) {
+      state.selected.clear();
+      state.selected.add(newName);
+      reload();
+    }
+  });
+}
+
+async function trashSelection(rowName) {
+  const names = rowName ? [rowName] : [...state.selected];
+  if (!names.length) return;
+  for (const n of names) {
+    const err = await try_(inv('trash_entry', { rel: relOf(n) }), `Could not trash “${n}”`);
+    if (err !== null) return;
+  }
+  state.selected.clear();
+  reload();
+}
+
+function copySelection(op) {
+  if (!state.selected.size) return;
+  const name = [...state.selected][0];
+  state.clipboard = { op, rel: relOf(name) };
+  toast(op === 'copy' ? `Copied “${name}”` : `Cut “${name}”`);
+}
+
+async function pasteInto(dirRel) {
+  if (!state.clipboard) return;
+  const { op, rel } = state.clipboard;
+  const label = baseName(rel);
+  const cmd = op === 'copy' ? 'copy_entry' : 'move_entry';
+  const err = await try_(inv(cmd, { relFrom: rel, relToDir: dirRel }), `Paste failed for “${label}”`);
+  if (err === null) {
+    if (op === 'cut') state.clipboard = null;
+    reload();
+  }
+}
+
+// ------------------------------------------------------------ context menu
+
+function showMenu(x, y, items) {
+  const m = $('#ctxmenu');
+  m.innerHTML = '';
+  for (const it of items) {
+    if (it === 'sep') {
+      const s = document.createElement('div');
+      s.className = 'sep';
+      m.appendChild(s);
+      continue;
+    }
+    const d = document.createElement('div');
+    d.className = 'mi' + (it.disabled ? ' disabled' : '');
+    d.innerHTML = `<span>${esc(it.label)}</span>${it.hint ? `<span style="color:var(--text-dim)">${esc(it.hint)}</span>` : ''}`;
+    if (!it.disabled) d.onclick = () => { hideMenu(); it.fn(); };
+    m.appendChild(d);
+  }
+  m.classList.remove('hidden');
+  const r = m.getBoundingClientRect();
+  m.style.left = `${Math.min(x, window.innerWidth - r.width - 8)}px`;
+  m.style.top = `${Math.min(y, window.innerHeight - r.height - 8)}px`;
+}
+
+function hideMenu() {
+  $('#ctxmenu').classList.add('hidden');
+}
+
+function menuFor(targetRow) {
+  if (!targetRow) {
+    return [
+      { label: 'New Folder', fn: newFolder },
+      { label: 'New Text File', fn: newFile },
+      'sep',
+      { label: 'Paste', disabled: !state.clipboard, fn: () => pasteInto(state.cwd) },
+    ];
+  }
+  const { name, kind } = targetRow.dataset;
+  const isDir = kind === 'dir';
+  const items = [];
+  if (isDir) items.push({ label: 'Open', fn: () => load(relOf(name)) });
+  else items.push({ label: 'Open', fn: () => openRel(relOf(name)) });
+  items.push(
+    { label: 'Rename…', fn: () => renameSelected(name) },
+    'sep',
+    { label: 'Copy', fn: () => { state.selected.clear(); state.selected.add(name); copySelection('copy'); } },
+    { label: 'Cut', fn: () => { state.selected.clear(); state.selected.add(name); copySelection('cut'); } },
+    { label: 'Paste Into', disabled: !state.clipboard || !isDir, fn: () => pasteInto(relOf(name)) },
+    'sep',
+    { label: 'Copy Receipt', hint: 'v0.6', disabled: true, fn: () => {} },
+    { label: 'Move to Trash', fn: () => trashSelection(name) },
+    'sep',
+    { label: 'Get Info', fn: () => { const e = state.entries.find((x) => x.name === name); if (e) infoModal(name, e); } },
+  );
+  return items;
+}
+
+// ------------------------------------------------------------ renderers
 
 function render() {
   renderSidebar();
   renderBreadcrumbs();
-  if (state.special === 'search') renderSearch();
-  else if (state.view === 'list') renderList();
+  const c = $('#content');
+  c.onscroll = null;
+  if (state.special === 'recents') renderRecents();
+  else if (state.special === 'trash') renderSpecialList('Trash');
+  else if (state.special === 'search') renderSearch();
+  else if (state.view === 'icons') renderIcons();
+  else if (state.view === 'columns') renderColumns();
+  else renderList();
   renderStatus();
   $('#btn-back').disabled = !state.history.length;
   $('#btn-fwd').disabled = !state.future.length;
@@ -76,8 +393,10 @@ function renderSidebar() {
   document.querySelectorAll('.side-item').forEach((el) => {
     const path = el.dataset.path;
     const special = el.dataset.special;
-    el.classList.toggle('active', state.special === special && special !== undefined ||
-      (special === undefined && path === state.cwd));
+    const active = path !== undefined
+      ? state.special === null && path === state.cwd
+      : state.special === special;
+    el.classList.toggle('active', active);
   });
 }
 
@@ -89,7 +408,12 @@ function renderBreadcrumbs() {
     const s = document.createElement('span');
     s.className = 'crumb' + (here ? ' here' : '');
     s.textContent = label;
-    if (!here) s.onclick = () => load(rel);
+    if (!here) {
+      s.onclick = () => load(rel);
+      // dropping a dragged entry on a crumb moves it into that folder
+      s.addEventListener('dragover', (ev) => ev.preventDefault());
+      s.addEventListener('drop', (ev) => dropInto(rel, ev));
+    }
     bc.appendChild(s);
   };
   add('Cove', '', segs.length === 0);
@@ -103,14 +427,23 @@ function renderBreadcrumbs() {
 }
 
 function renderStatus() {
-  const n = state.entries.length;
-  const where = state.special === 'search'
-    ? `results for “${state.searchQuery}”`
-    : state.cwd || 'Home';
+  let where = state.cwd || 'Home';
+  let n = state.entries.length;
+  if (state.special === 'recents') { where = 'Recents'; n = state.app.recents.length; }
+  else if (state.special === 'trash') where = 'Trash';
+  else if (state.special === 'search') { where = `results for “${state.searchQuery}”`; n = state.searchHits.length; }
   $('#status').innerHTML = `<span>${esc(where)}</span><span>${n} item${n === 1 ? '' : 's'}</span>`;
 }
 
-// list view — windowed rendering, only visible rows exist in the DOM
+function rowHtml(e, extra = '') {
+  return `
+    <span class="glyph">${e.kind === 'dir' ? '📁' : '📄'}</span>
+    <span class="nm">${esc(e.name)}</span>${extra}
+    <span class="mt">${formatDate(e.mtime)}</span>
+    <span class="sz">${e.kind === 'file' ? formatBytes(e.size) : '--'}</span>`;
+}
+
+// list view — windowed: only visible rows exist in the DOM
 function renderList() {
   const c = $('#content');
   c.className = 'view-list';
@@ -121,7 +454,6 @@ function renderList() {
   const topPad = document.createElement('div');
   const botPad = document.createElement('div');
   c.append(topPad, inner, botPad);
-
   const draw = () => {
     const total = entries.length;
     const start = Math.max(0, Math.floor(c.scrollTop / ROW) - 10);
@@ -135,12 +467,11 @@ function renderList() {
       row.className = 'row' + (state.selected.has(e.name) ? ' sel' : '');
       row.dataset.name = e.name;
       row.dataset.kind = e.kind;
+      row.dataset.rel = joinRel(state.cwd, e.name);
+      row.draggable = true;
       row.style.height = `${ROW}px`;
-      row.innerHTML = `
-        <span class="glyph">${e.kind === 'dir' ? '📁' : '📄'}</span>
-        <span class="nm">${esc(e.name)}</span>
-        <span class="mt">${formatDate(e.mtime)}</span>
-        <span class="sz">${e.kind === 'file' ? formatBytes(e.size) : '--'}</span>`;
+      row.innerHTML = rowHtml(e);
+      if (e.kind === 'dir') wireDirDrop(row, joinRel(state.cwd, e.name));
       inner.appendChild(row);
     }
   };
@@ -148,65 +479,368 @@ function renderList() {
   c.onscroll = draw;
 }
 
-// ------------------------------------------------------------ interaction
+// icon view — chunk-paged (≤400 cells in DOM, more on scroll via sentinel)
+function renderIcons() {
+  const c = $('#content');
+  c.className = 'view-icons';
+  c.innerHTML = '';
+  const entries = [...state.entries].sort(compareEntries);
+  const PAGE = 400;
+  let drawn = 0;
+  const sentinel = document.createElement('div');
+  sentinel.style.gridColumn = '1 / -1';
+  c.appendChild(sentinel);
+  const drawMore = () => {
+    const slice = entries.slice(drawn, drawn + PAGE);
+    for (const e of slice) {
+      const cell = document.createElement('div');
+      cell.className = 'icon-cell' + (state.selected.has(e.name) ? ' sel' : '');
+      cell.dataset.name = e.name;
+      cell.dataset.kind = e.kind;
+      cell.dataset.rel = joinRel(state.cwd, e.name);
+      cell.draggable = true;
+      cell.innerHTML = `<div class="glyph">${e.kind === 'dir' ? '📁' : '📄'}</div><div class="nm">${esc(e.name)}</div>`;
+      if (e.kind === 'dir') wireDirDrop(cell, joinRel(state.cwd, e.name));
+      c.insertBefore(cell, sentinel);
+    }
+    drawn += slice.length;
+    if (drawn >= entries.length) sentinel.remove();
+  };
+  drawMore();
+  new IntersectionObserver((obs) => {
+    if (obs[0].isIntersecting && drawn < entries.length) drawMore();
+  }).observe(sentinel);
+}
+
+// column view — one column per ancestor of cwd, plus cwd itself
+const colCache = new Map(); // rel -> entries (small, cleared on navigation)
+
+async function entriesFor(rel) {
+  if (rel === state.cwd) return state.entries;
+  if (colCache.has(rel)) return colCache.get(rel);
+  const entries = await inv('list_dir', { rel });
+  if (colCache.size > 40) colCache.clear();
+  colCache.set(rel, entries);
+  return entries;
+}
+
+async function renderColumns() {
+  const c = $('#content');
+  c.className = 'view-columns';
+  c.innerHTML = '';
+  const segs = state.cwd ? state.cwd.split('/') : [];
+  const prefixes = [''];
+  for (let i = 0; i < segs.length; i++) prefixes.push(segs.slice(0, i + 1).join('/'));
+
+  const cols = await Promise.all(
+    prefixes.map(async (rel) => ({ rel, entries: await entriesFor(rel) })),
+  );
+  for (const { rel, entries } of cols) {
+    c.appendChild(buildColumn(rel, entries));
+  }
+}
+
+function buildColumn(rel, entries) {
+  const col = document.createElement('div');
+  col.className = 'col';
+  col.dataset.rel = rel;
+  const sorted = [...entries].sort(compareEntries);
+  for (const e of sorted) {
+    const childRel = joinRel(rel, e.name);
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.dataset.name = e.name;
+    row.dataset.kind = e.kind;
+    row.dataset.rel = childRel;
+    row.draggable = true;
+    const isSel = state.selCol === childRel;
+    if (isSel) row.classList.add('sel');
+    row.innerHTML = rowHtml(e, '<span class="more">' + (e.kind === 'dir' ? '›' : '') + '</span>');
+    if (e.kind === 'dir') {
+      row.onclick = () => load(childRel);
+      wireDirDrop(row, childRel);
+    }
+    col.appendChild(row);
+  }
+  if (!sorted.length) {
+    col.innerHTML = '<div style="padding:10px;color:var(--text-dim);font-size:12px">Empty</div>';
+  }
+  return col;
+}
+
+// recents / trash / search — simple row lists with a path sub-label
+function renderSimpleList(rows) {
+  const c = $('#content');
+  c.className = 'view-list';
+  c.innerHTML = '';
+  const inner = document.createElement('div');
+  inner.className = 'list-inner';
+  for (const r of rows) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.dataset.rel = r.rel;
+    row.dataset.kind = r.kind || 'file';
+    row.innerHTML = `
+      <span class="glyph">${r.kind === 'dir' ? '📁' : '📄'}</span>
+      <span class="nm">${esc(r.name)}<span class="path"> — ${esc(r.sub)}</span></span>
+      <span class="mt">${r.date || ''}</span>
+      <span class="sz">${r.size ?? ''}</span>`;
+    row.onclick = () => r.onclickFn();
+    row.ondblclick = () => r.ondblclickFn();
+    inner.appendChild(row);
+  }
+  if (!rows.length) {
+    inner.innerHTML = '<div style="padding:16px;color:var(--text-dim)">Nothing here yet</div>';
+  }
+  c.appendChild(inner);
+}
+
+function renderRecents() {
+  const rows = state.app.recents.map((rel) => ({
+    rel,
+    name: baseName(rel),
+    sub: parentRel(rel) || 'Home',
+    kind: previewKind(baseName(rel)) === 'image' ? 'file' : 'file',
+    onclickFn: () => load(parentRel(rel)),
+    ondblclickFn: () => openRel(rel),
+  }));
+  renderSimpleList(rows);
+}
+
+function renderSpecialList() {
+  const rows = state.entries.map((e) => ({
+    rel: e.name,
+    name: e.name,
+    sub: '~/.Trash',
+    kind: e.kind,
+    size: e.kind === 'file' ? formatBytes(e.size) : '--',
+    date: formatDate(e.mtime),
+    onclickFn: () => {},
+    ondblclickFn: () => toast('Items in Trash are managed by macOS'),
+  }));
+  renderSimpleList(rows);
+}
+
+function renderSearch() {
+  const rows = state.searchHits.map((h) => ({
+    rel: joinRel(h.rel_dir, h.name),
+    name: h.name,
+    sub: h.rel_dir || 'Home',
+    kind: h.kind,
+    size: h.kind === 'file' ? formatBytes(h.size) : '--',
+    date: formatDate(h.mtime),
+    onclickFn: () => {
+      if (h.kind === 'dir') load(joinRel(h.rel_dir, h.name));
+      else openRel(joinRel(h.rel_dir, h.name));
+    },
+    ondblclickFn: () => {
+      if (h.kind === 'dir') load(joinRel(h.rel_dir, h.name));
+      else openRel(joinRel(h.rel_dir, h.name));
+    },
+  }));
+  renderSimpleList(rows);
+}
+
+// ------------------------------------------------------------ drag & drop
+
+function dropInto(dirRel, ev) {
+  ev.preventDefault();
+  ev.stopPropagation();
+  const coveRel = ev.dataTransfer.getData('application/x-cove-rel');
+  if (coveRel) {
+    const cmd = ev.altKey ? 'copy_entry' : 'move_entry';
+    try_(inv(cmd, { relFrom: coveRel, relToDir: dirRel }), 'Drop failed').then((err) => {
+      if (err === null) reload();
+    });
+    return;
+  }
+  if ([...ev.dataTransfer.types].includes('Files')) importFiles(ev.dataTransfer.files, dirRel);
+}
+
+function wireDirDrop(el, dirRel) {
+  el.addEventListener('dragover', (ev) => {
+    if (ev.dataTransfer.types.includes('application/x-cove-rel') || ev.dataTransfer.types.includes('Files')) {
+      ev.preventDefault();
+    }
+  });
+  el.addEventListener('drop', (ev) => dropInto(dirRel, ev));
+}
+
+async function importFiles(files, dirRel) {
+  for (const f of files) {
+    if (f.size > 8 * 1024 * 1024) {
+      toast(`Skipped “${f.name}” — over the 8 MB import limit`);
+      continue;
+    }
+    const existing = new Set(state.entries.map((e) => e.name));
+    const rel = joinRel(dirRel, uniqueName(existing, f.name));
+    const b64 = await fileToB64(f);
+    const err = await try_(inv('write_file_b64', { rel, data: b64 }), `Could not import “${f.name}”`);
+    if (err !== null) break;
+  }
+  if (dirRel === state.cwd) reload();
+  else toast(`Imported into ${dirRel || 'Home'}`);
+}
+
+// ------------------------------------------------------------ events
 
 function rowFromEvent(ev) {
-  return ev.target.closest('.row');
+  return ev.target.closest('.row, .icon-cell');
+}
+
+function handleActivate(row) {
+  if (state.special === 'recents' || state.special === 'search') {
+    // simple-list rows handle their own clicks; nothing here
+    return;
+  }
+  if (row.dataset.kind === 'dir') load(row.dataset.rel);
+  else openRel(row.dataset.rel);
 }
 
 function wireEvents() {
-  // sidebar
   document.querySelectorAll('.side-item[data-path]').forEach((el) => {
-    el.onclick = () => load(el.dataset.path);
+    el.onclick = () => { colCache.clear(); load(el.dataset.path); };
+    el.addEventListener('dragover', (ev) => ev.preventDefault());
+    el.addEventListener('drop', (ev) => dropInto(el.dataset.path, ev));
   });
   document.querySelectorAll('.side-item[data-special]').forEach((el) => {
-    el.onclick = () => toast('Recents & Trash arrive later in this release');
+    el.onclick = () => showSpecial(el.dataset.special);
   });
 
   $('#btn-back').onclick = goBack;
   $('#btn-fwd').onclick = goForward;
+  $('#btn-settings').onclick = settingsModal;
 
   document.querySelectorAll('#viewtoggle button').forEach((b) => {
     b.onclick = () => {
-      const v = b.dataset.view;
-      if (v !== state.view) toast(`${v} view arrives later in this release`);
+      state.view = b.dataset.view;
+      document.querySelectorAll('#viewtoggle button').forEach((x) => x.classList.toggle('on', x === b));
+      render();
     };
   });
+  document.querySelector('#viewtoggle button[data-view="list"]').classList.add('on');
 
-  $('#search').addEventListener('keydown', (ev) => {
-    if (ev.key === 'Enter') toast('Search arrives later in this release');
-    if (ev.key === 'Escape') { ev.target.value = ''; ev.target.blur(); }
-  });
-
-  $('#content').addEventListener('click', (ev) => {
-    const row = rowFromEvent(ev);
-    if (!row) { state.selected.clear(); render(); return; }
-    const multi = ev.metaKey || ev.ctrlKey;
-    if (!multi) state.selected.clear();
-    state.selected.has(row.dataset.name)
-      ? state.selected.delete(row.dataset.name)
-      : state.selected.add(row.dataset.name);
-    render();
-  });
-
-  $('#content').addEventListener('dblclick', (ev) => {
-    const row = rowFromEvent(ev);
-    if (!row) return;
-    if (row.dataset.kind === 'dir') {
-      load(joinRel(state.cwd, row.dataset.name));
-    } else {
-      toast(`“${row.dataset.name}” — file opening arrives later in this release`);
+  const search = $('#search');
+  search.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') {
+      const q = ev.target.value.trim();
+      if (!q) { reload(); return; }
+      doSearch(q);
+    }
+    if (ev.key === 'Escape') {
+      ev.target.value = '';
+      ev.target.blur();
+      if (state.special === 'search') reload();
     }
   });
 
-  $('#content').addEventListener('contextmenu', (ev) => {
-    ev.preventDefault();
-    toast('Context menu arrives later in this release');
+  // content: selection, activation, menus, dnd (delegated)
+  const c = $('#content');
+  c.addEventListener('click', (ev) => {
+    const row = rowFromEvent(ev);
+    if (state.special === 'recents' || state.special === 'search' || state.special === 'trash') return;
+    if (!row) { state.selected.clear(); state.selCol = null; render(); return; }
+    if (state.view === 'columns') {
+      state.selCol = row.dataset.rel;
+      render();
+      return;
+    }
+    const multi = ev.metaKey || ev.ctrlKey;
+    if (!multi) state.selected.clear();
+    const name = row.dataset.name;
+    state.selected.has(name) ? state.selected.delete(name) : state.selected.add(name);
+    render();
   });
 
-  // settings stub
-  $('#btn-settings').onclick = () => toast('Settings arrive later in this release');
+  c.addEventListener('dblclick', (ev) => {
+    const row = rowFromEvent(ev);
+    if (!row || state.special) return;
+    handleActivate(row);
+  });
+
+  c.addEventListener('contextmenu', (ev) => {
+    ev.preventDefault();
+    if (state.special) return;
+    const row = rowFromEvent(ev);
+    if (row && !state.selected.has(row.dataset.name)) {
+      state.selected.clear();
+      state.selected.add(row.dataset.name);
+      render();
+    }
+    showMenu(ev.clientX, ev.clientY, menuFor(row && !state.special ? row : null));
+  });
+
+  c.addEventListener('dragstart', (ev) => {
+    const row = rowFromEvent(ev);
+    if (row && row.dataset.rel) {
+      ev.dataTransfer.setData('application/x-cove-rel', row.dataset.rel);
+      ev.dataTransfer.effectAllowed = 'copyMove';
+    }
+  });
+
+  c.addEventListener('dragover', (ev) => {
+    // allow drops on the background (imports/pastes into cwd)
+    if (ev.dataTransfer.types.includes('Files')) ev.preventDefault();
+  });
+  c.addEventListener('drop', (ev) => {
+    if ([...ev.dataTransfer.types].includes('Files') && !rowFromEvent(ev)) {
+      dropInto(state.cwd, ev);
+    }
+  });
+
+  // keep the webview from navigating when a file is dropped outside targets
+  window.addEventListener('dragover', (ev) => ev.preventDefault());
+  window.addEventListener('drop', (ev) => ev.preventDefault());
+
+  // global menu dismissal
+  document.addEventListener('click', (ev) => {
+    if (!ev.target.closest('#ctxmenu')) hideMenu();
+  });
+  window.addEventListener('blur', hideMenu);
+  c.addEventListener('scroll', hideMenu);
+
+  // modal backdrop click closes
+  $('#modal').addEventListener('click', (ev) => {
+    if (ev.target.id === 'modal') closeModal();
+  });
+
+  // keyboard
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape') { hideMenu(); closeModal(); }
+    const typing = ev.target.tagName === 'INPUT' || ev.target.tagName === 'TEXTAREA';
+    if (typing || state.special) return;
+    if ((ev.key === 'Backspace' && ev.metaKey) || ev.key === 'Delete') {
+      ev.preventDefault();
+      trashSelection(null);
+    } else if ((ev.metaKey || ev.ctrlKey) && ev.key === 'c') {
+      copySelection('copy');
+    } else if ((ev.metaKey || ev.ctrlKey) && ev.key === 'x') {
+      copySelection('cut');
+    } else if ((ev.metaKey || ev.ctrlKey) && ev.key === 'v') {
+      pasteInto(state.cwd);
+    } else if ((ev.metaKey || ev.ctrlKey) && ev.key === 'f') {
+      ev.preventDefault();
+      search.focus();
+    } else if ((ev.metaKey || ev.ctrlKey) && ev.key === 'n') {
+      ev.preventDefault();
+      newFolder();
+    } else if (ev.key === 'Enter' && state.selected.size === 1 && state.view !== 'columns') {
+      handleActivate(document.querySelector(`.row[data-name="${CSS.escape([...state.selected][0])}"], .icon-cell[data-name="${CSS.escape([...state.selected][0])}"]`) || { dataset: { kind: 'dir', rel: relOf([...state.selected][0]) } });
+    }
+  });
 }
 
-wireEvents();
-load('');
+async function doSearch(q) {
+  const hits = await try_(inv('search_dir', { rel: state.cwd, query: q }), 'Search failed');
+  if (hits === null) return;
+  state.special = 'search';
+  state.searchHits = hits;
+  state.searchQuery = q;
+  state.selected.clear();
+  render();
+}
+
+bootAppState().then(() => {
+  wireEvents();
+  load('');
+});
