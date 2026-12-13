@@ -15,6 +15,10 @@ async function load() {
     notes = data ? JSON.parse(data) : [];
   } catch (e) {
     notes = [];
+    render();
+    var list = document.getElementById('list');
+    if (list) list.innerHTML = '<div class="empty">⚠️ Read failed: ' + esc(String(e)) + '</div>';
+    return;
   }
   render();
 }
