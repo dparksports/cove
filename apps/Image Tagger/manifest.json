@@ -1,0 +1,19 @@
+{
+  "format": "coveapp/v1",
+  "name": "Image Tagger",
+  "version": "1.0.0",
+  "entry": "ui/index.html",
+  "capabilities": ["files:read:.", "files:write:.", "notify"],
+  "prompts": ["an app where I import photos, tag them, and find them again by tag"],
+  "purpose": "import images, tag them, and filter the gallery by tag",
+  "features": ["import images", "tag", "gallery", "filter by tag"],
+  "data": "images/ + tags.json in the app's own data folder",
+  "tests": [
+    "opens without errors",
+    "import an image → appears in the gallery",
+    "tag an image → filter by tag shows it",
+    "delete ships in a later runtime (app_fs_delete pending)"
+  ],
+  "builtBy": "cove-agent",
+  "lineage": "fork pattern of Notes Mini receipt (gallery + tag domain)"
+}

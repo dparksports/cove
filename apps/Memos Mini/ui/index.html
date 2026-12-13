@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Memos Mini</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { font: 14px/1.5 -apple-system, BlinkMacSystemFont, sans-serif; color: #1d1d1f; padding: 18px; background: #fafafa; }
+  h1 { font-size: 17px; margin-bottom: 4px; }
+  .hint { color: #86868b; font-size: 12px; margin-bottom: 12px; }
+  #capture { display: flex; gap: 8px; margin-bottom: 12px; }
+  #capture input { flex: 1; font: inherit; padding: 8px 12px; border: 1px solid #d9d9de; border-radius: 8px; outline: none; }
+  #capture input:focus { border-color: #0a84ff; }
+  button { font: inherit; padding: 7px 16px; border-radius: 8px; border: 1px solid #d9d9de; background: #fff; cursor: pointer; }
+  button.primary { background: #0a84ff; color: #fff; border-color: #0a84ff; }
+  #search { width: 100%; max-width: 340px; padding: 7px 10px; font: inherit; border: 1px solid #d9d9de; border-radius: 8px; margin-bottom: 14px; outline: none; }
+  .memo { background: #fff; border: 1px solid #e3e3e8; border-radius: 12px; padding: 10px 14px; margin-bottom: 8px; }
+  .memo .txt { white-space: pre-wrap; }
+  .memo .ts { color: #86868b; font-size: 11px; margin-top: 4px; }
+  .memo .del { float: right; color: #c66; background: none; border: none; cursor: pointer; font-size: 15px; }
+  .empty { color: #86868b; padding: 16px 0; }
+</style>
+</head>
+<body>
+<h1>🗒️ Memos Mini</h1>
+<div class="hint">Capture quick thoughts. 🎙️ Voice capture arrives when the audio runtime lands — this stub takes typed memos.</div>
+<div id="capture">
+  <input id="txt" placeholder="A quick thought…">
+  <button id="add" class="primary">Capture</button>
+</div>
+<input id="search" placeholder="Search memos">
+<div id="list"></div>
+<script src="app.js"></script>
+</body>
+</html>

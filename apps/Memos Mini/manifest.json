@@ -1,0 +1,19 @@
+{
+  "format": "coveapp/v1",
+  "name": "Memos Mini",
+  "version": "1.0.0",
+  "entry": "ui/index.html",
+  "capabilities": ["files:read:.", "files:write:.", "notify"],
+  "prompts": ["a voice-memo app where I capture quick thoughts and search them later"],
+  "purpose": "capture quick timestamped memos and find them by search — voice capture arrives when the audio runtime lands",
+  "features": ["capture memo", "timestamp", "search", "delete"],
+  "data": "memos.json in the app's own data folder",
+  "tests": [
+    "opens without errors",
+    "capture a memo → appears with timestamp",
+    "search filters memos live",
+    "delete removes the memo"
+  ],
+  "builtBy": "cove-agent",
+  "lineage": "voice-memo stub — audio:record capability reserved, not yet requested (honest stub)"
+}

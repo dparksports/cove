@@ -224,7 +224,8 @@ fn app_fs_read(app: String, sub: String, rel: String) -> Result<TextFile, String
     let root = fsops::data_root();
     let base = app_fs_check(&root, &app, "read", &sub)?;
     let p = fsops::resolve(&base, &rel)?;
-    fsops::read_text(&p, 512 * 1024)
+    // 8 MB: app data is sandboxed per-app, so a generous cap is safe
+    fsops::read_text(&p, 8 * 1024 * 1024)
 }
 
 #[tauri::command]
