@@ -27,6 +27,19 @@ const state = {
   app: { accent: '#0a84ff', recents: [] },
 };
 
+// ---- click-to-paint instrumentation ------------------------------------
+// markPaint() arms a timer at action start; render() logs the delta after
+// the next two animation frames (input → layout → paint).
+let paintArmed = 0;
+function markPaint() {
+  paintArmed = performance.now();
+}
+function logPaint(kind, meta) {
+  const ms = +(performance.now() - paintArmed).toFixed(2);
+  paintArmed = 0;
+  inv('bench_log', { kind, ms, meta }).catch(() => {});
+}
+
 // ------------------------------------------------------------ utilities
 
 function toast(msg) {
@@ -76,16 +89,22 @@ async function bootAppState() {
   if (saved && typeof saved === 'object') {
     if (typeof saved.accent === 'string') state.app.accent = saved.accent;
     if (Array.isArray(saved.recents)) state.app.recents = saved.recents;
+    state.app.benchDone = saved.benchDone === true;
   }
   const ls = localStorage.getItem('cove.accent');
   if (ls) state.app.accent = ls;
   applyAccent(state.app.accent);
+  return saved;
 }
 
 async function persistAppState() {
   localStorage.setItem('cove.accent', state.app.accent);
   await try_(inv('state_save', {
-    v: { accent: state.app.accent, recents: state.app.recents },
+    v: {
+      accent: state.app.accent,
+      recents: state.app.recents,
+      benchDone: state.app.benchDone === true,
+    },
   }), 'Could not save settings');
 }
 
@@ -97,6 +116,7 @@ async function pushRecent(rel) {
 // ------------------------------------------------------------ navigation
 
 async function load(rel, { push = true } = {}) {
+  markPaint();
   const entries = await try_(inv('list_dir', { rel }), `Could not open “${rel}”`);
   if (entries === null) return;
   if (push && state.cwd !== rel) {
@@ -387,6 +407,13 @@ function render() {
   renderStatus();
   $('#btn-back').disabled = !state.history.length;
   $('#btn-fwd').disabled = !state.future.length;
+  if (paintArmed) {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (paintArmed) {
+        logPaint('click-to-paint', `${state.special ? state.special : state.view}@${state.entries.length}`);
+      }
+    }));
+  }
 }
 
 function renderSidebar() {
@@ -830,6 +857,31 @@ function wireEvents() {
   });
 }
 
+// ---- first-run auto-benchmark -------------------------------------------
+// Seeds 2,000 files and measures navigation paint latency in both primary
+// views. Runs once per data root; results go to ~/Cove/.cove/benchmarks.jsonl
+// and are summarized in BENCHMARKS.md at each release.
+function syncViewToggle() {
+  document.querySelectorAll('#viewtoggle button').forEach((x) => x.classList.toggle('on', x.dataset.view === state.view));
+}
+
+async function autobench() {
+  const rel = await try_(inv('bench_seed', { count: 2000 }), 'benchmark seed failed');
+  if (!rel) return;
+  state.view = 'list';
+  syncViewToggle();
+  await load(rel);
+  await new Promise((r) => setTimeout(r, 300));
+  state.view = 'icons';
+  syncViewToggle();
+  markPaint();
+  render();
+  await new Promise((r) => setTimeout(r, 300));
+  state.app.benchDone = true;
+  await persistAppState();
+  toast('First-run benchmark done — numbers in BENCHMARKS.md / ~/Cove/.cove/benchmarks.jsonl');
+}
+
 async function doSearch(q) {
   const hits = await try_(inv('search_dir', { rel: state.cwd, query: q }), 'Search failed');
   if (hits === null) return;
@@ -840,7 +892,9 @@ async function doSearch(q) {
   render();
 }
 
-bootAppState().then(() => {
+bootAppState().then((saved) => {
   wireEvents();
-  load('');
+  load('').then(() => {
+    if (!saved || saved.benchDone !== true) autobench();
+  });
 });
