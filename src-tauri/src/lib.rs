@@ -289,6 +289,88 @@ fn app_uninstall(app: String) -> Result<(), String> {
     Ok(())
 }
 
+/// Network access for apps — enforced exactly like the file capabilities:
+/// manifest must declare `net` AND the user must have granted it.
+fn app_net_check(root: &Path, app: &str) -> Result<(), String> {
+    let app_dir = fsops::apps_dir(root).join(app);
+    if !app_dir.is_dir() {
+        return Err("app not installed".into());
+    }
+    let manifest = fsops::read_manifest(&app_dir)?;
+    let caps: Vec<String> = manifest["capabilities"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_default();
+    if !caps.iter().any(|c| c == "net") {
+        return Err("manifest does not grant net".into());
+    }
+    let slug = fsops::slugify(app);
+    let grants = fsops::grants_load(root);
+    let granted = grants[&slug]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    if !granted.iter().any(|c| c == "net") {
+        return Err("permission not granted by user".into());
+    }
+    Ok(())
+}
+
+/// GET a URL as text (≤ 1 MB) on behalf of an app with the net capability.
+#[tauri::command]
+async fn app_net_fetch(app: String, url: String) -> Result<String, String> {
+    let root = fsops::data_root();
+    app_net_check(&root, &app)?;
+    let parsed = reqwest::Url::parse(&url).map_err(|_| "invalid url".to_string())?;
+    if parsed.scheme() != "http" && parsed.scheme() != "https" {
+        return Err("only http(s) allowed".into());
+    }
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(20))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let resp = client.get(parsed).send().await.map_err(|e| e.to_string())?;
+    if !resp.status().is_success() {
+        return Err(format!("HTTP {}", resp.status()));
+    }
+    let len = resp.content_length().unwrap_or(0);
+    if len > 1024 * 1024 {
+        return Err("response over the 1 MB text limit".into());
+    }
+    resp.text().await.map_err(|e| e.to_string())
+}
+
+/// Launch Cove Browser (WKWebView engine), optionally at a URL.
+#[tauri::command]
+fn open_browser(url: Option<String>) -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let dir = exe.parent().ok_or("no exe dir")?;
+    let candidates = [
+        dir.join("cove-browser"),              // bundled next to binary
+        dir.join("../Resources/cove-browser"), // .app resources
+        dir.join("../../browser/.build/release/cove-browser"), // dev tree
+        PathBuf::from("browser/.build/release/cove-browser"), // dev tree (repo cwd)
+    ];
+    let bin = candidates
+        .iter()
+        .find(|p| p.is_file())
+        .ok_or("cove-browser binary not found — run: (cd browser && swift build -c release)")?;
+    let mut cmd = std::process::Command::new(bin);
+    if let Some(u) = url {
+        cmd.arg(u);
+    }
+    cmd.spawn().map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -319,6 +401,8 @@ pub fn run() {
             app_agent_request,
             app_install,
             app_uninstall,
+            app_net_fetch,
+            open_browser,
         ])
         .setup(|_app| {
             fsops::ensure_root(&fsops::data_root())?;

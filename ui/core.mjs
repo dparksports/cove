@@ -70,11 +70,12 @@ const IMAGE_MIMES = {
   webp: 'image/webp', bmp: 'image/bmp', svg: 'image/svg+xml',
 };
 
-// 'text' | 'image' | null
+// 'text' | 'image' | 'pdf' | null
 export function previewKind(name) {
   const { ext } = splitName(name.toLowerCase());
   if (TEXT_EXTS.has(ext)) return 'text';
   if (ext in IMAGE_MIMES) return 'image';
+  if (ext === 'pdf') return 'pdf';
   return null;
 }
 

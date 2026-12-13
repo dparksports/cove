@@ -312,6 +312,22 @@ async function openRel(rel) {
     toast(`No viewer yet for “${name.split('.').pop() || name}” files`);
     return;
   }
+  if (kind === 'pdf') {
+    const b64 = await try_(inv('read_file_b64', { rel }), 'Could not read PDF');
+    if (b64) {
+      const card = document.getElementById('modal-card');
+      card.innerHTML = `
+        <h3>${esc(name)}</h3>
+        <iframe src="data:application/pdf;base64,${b64}" style="width:100%;height:58vh;border:0;border-radius:8px;background:#fff"></iframe>
+        <div class="mrow"><button data-act="close" class="primary">Close</button></div>`;
+      document.getElementById('modal').classList.remove('hidden');
+      card.onclick = (ev) => {
+        if (ev.target.dataset.act === 'close') closeModal();
+      };
+      pushRecent(rel);
+    }
+    return;
+  }
   if (kind === 'text') {
     const f = await try_(inv('read_text_file', { rel }), 'Could not read file');
     if (f) {
@@ -783,7 +799,14 @@ function wireEvents() {
     el.addEventListener('drop', (ev) => dropInto(el.dataset.path, ev));
   });
   document.querySelectorAll('.side-item[data-special]').forEach((el) => {
-    el.onclick = () => showSpecial(el.dataset.special);
+    el.onclick = () => {
+      if (el.dataset.special === 'internet') {
+        // launch Cove Browser (WKWebView engine); files stay in the Finder
+        try_(inv('open_browser', { url: null }), 'Could not launch browser');
+        return;
+      }
+      showSpecial(el.dataset.special);
+    };
   });
 
   // shell bridges used by the app runtime (ui/apps.js)

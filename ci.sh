@@ -27,4 +27,7 @@ echo "▸ rust: unit tests"
 echo "▸ rust: debug build"
 (cd src-tauri && cargo build --quiet)
 
+echo "▸ swift: cove-browser build"
+(cd browser && swift build -c release)
+
 echo "✔ CI green"

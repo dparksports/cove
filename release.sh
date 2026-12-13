@@ -19,6 +19,9 @@ s = re.sub(r'(name = "cove"\nversion = ")[^"]+(")', r'\g<1>' + v + r'\g<2>', s, 
 open(p, "w").write(s)
 EOF
 
+# browser engine binary ships inside the Cove.app resources
+(cd browser && swift build -c release)
+
 (cd src-tauri && cargo tauri build)
 
 git add -A
