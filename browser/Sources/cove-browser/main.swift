@@ -14,16 +14,45 @@ let home = FileManager.default.homeDirectoryForCurrentUser
 let downloadsDir = home.appendingPathComponent("Cove/Downloads")
 try? FileManager.default.createDirectory(at: downloadsDir, withIntermediateDirectories: true)
 
+// transparent, essential ad/tracker blocking — speeds up heavy sites
+// (NOT video CDNs: googlevideo.com stays untouched so playback is unaffected)
+let blockerDomains = [
+    "doubleclick.net", "googlesyndication.com", "googleadservices.com",
+    "google-analytics.com", "analytics.google.com", "adservice.google.com",
+    "ads.youtube.com", "scorecardresearch.com", "quantserve.com",
+    "moatads.com", "everesttech.net", "2mdn.net", "facebook.net",
+]
+let blockerJSON = "[" + blockerDomains.map { d in
+    let filter = ".*" + d.replacingOccurrences(of: ".", with: "[.]")
+    return "{\"trigger\":{\"url-filter\":\"\(filter)\"},\"action\":{\"type\":\"block\"}}"
+}.joined(separator: ",") + "]"
+
 final class BrowserController: NSObject, WKNavigationDelegate, WKDownloadDelegate {
     let window: NSWindow
     let webView: WKWebView
     let urlField: NSTextField
     let statusField: NSTextField
+    let progressBar: NSProgressIndicator
+    var progressObservation: NSKeyValueObservation?
+    var navStart = Date()
     var layoutHandler: (() -> Void)?
 
     init(startURL: URL?) {
         let cfg = WKWebViewConfiguration()
         cfg.websiteDataStore = .default()
+
+        // compile + attach the ad/tracker rule list (blocks at the WebKit layer)
+        let gate = DispatchSemaphore(value: 0)
+        WKContentRuleListStore.default().compileContentRuleList(
+            forIdentifier: "cove-ads-blocker", encodedContentRuleList: blockerJSON
+        ) { ruleList, _ in
+            if let rl = ruleList {
+                cfg.userContentController.add(rl)
+            }
+            gate.signal()
+        }
+        _ = gate.wait(timeout: .now() + 5)
+
         webView = WKWebView(frame: .zero, configuration: cfg)
 
         let rect = NSRect(x: 0, y: 0, width: 1180, height: 780)
@@ -40,6 +69,13 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKDownloadDelegat
         statusField = NSTextField(labelWithString: "")
         statusField.font = .systemFont(ofSize: 11)
         statusField.textColor = .secondaryLabelColor
+
+        progressBar = NSProgressIndicator()
+        progressBar.style = .bar
+        progressBar.isIndeterminate = false
+        progressBar.minValue = 0
+        progressBar.maxValue = 1
+        progressBar.isHidden = true
 
         super.init()
 
@@ -62,6 +98,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKDownloadDelegat
         container.addSubview(bar)
         container.addSubview(webView)
         container.addSubview(statusField)
+        container.addSubview(progressBar)
         window.contentView = container
 
         layoutHandler = { [weak self] in
@@ -74,6 +111,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKDownloadDelegat
             urlField.frame = NSRect(x: 124, y: 9, width: b.width - 136, height: 26)
             webView.frame = NSRect(x: 0, y: 20, width: b.width, height: b.height - 64)
             statusField.frame = NSRect(x: 10, y: 3, width: b.width - 20, height: 15)
+            progressBar.frame = NSRect(x: 0, y: b.height - 47, width: b.width, height: 4)
         }
         NotificationCenter.default.addObserver(
             forName: NSWindow.didResizeNotification, object: window, queue: nil
@@ -82,6 +120,16 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKDownloadDelegat
 
         webView.navigationDelegate = self
         webView.allowsBackForwardNavigationGestures = true
+
+        // progress feedback: estimatedProgress → thin bar under the toolbar
+        progressObservation = webView.observe(\.estimatedProgress, options: []) { [weak self] wv, _ in
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                let p = wv.estimatedProgress
+                self.progressBar.doubleValue = p
+                self.progressBar.isHidden = p >= 1.0
+            }
+        }
 
         if let u = startURL {
             load(u)
@@ -193,7 +241,10 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKDownloadDelegat
     // ---- WKNavigationDelegate
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        navStart = Date()
         statusField.stringValue = "Loading…"
+        progressBar.doubleValue = 0
+        progressBar.isHidden = false
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
@@ -201,9 +252,26 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKDownloadDelegat
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        statusField.stringValue = webView.title ?? ""
+        let secs = String(format: "%.1f", Date().timeIntervalSince(navStart))
+        statusField.stringValue = "\(webView.title ?? "") · \(secs)s · ad/tracker blocking on"
         window.title = webView.title ?? "Cove Browser"
         if let u = webView.url { urlField.stringValue = u.absoluteString }
+        if ProcessInfo.processInfo.environment["COVE_BROWSER_TIMING"] == "1",
+           let u = webView.url {
+            let rec: [String: Any] = ["url": u.absoluteString, "seconds": Double(secs) ?? 0]
+            if let line = try? JSONSerialization.data(withJSONObject: rec) {
+                let p = home.appendingPathComponent("Cove/.cove/browser-timing.jsonl")
+                try? FileManager.default.createDirectory(at: p.deletingLastPathComponent(), withIntermediateDirectories: true)
+                if let handle = try? FileHandle(forWritingTo: p) {
+                    handle.seekToEndOfFile()
+                    handle.write(line)
+                    handle.write(Data("\n".utf8))
+                    try? handle.close()
+                } else {
+                    try? (line + Data("\n".utf8)).write(to: p)
+                }
+            }
+        }
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
