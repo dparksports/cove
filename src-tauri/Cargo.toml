@@ -1,6 +1,6 @@
 [package]
 name = "cove"
-version = "0.4.2"
+version = "0.4.3"
 description = "Cove — a Finder-centric desktop"
 edition = "2021"
 rust-version = "1.82"
