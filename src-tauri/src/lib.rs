@@ -354,12 +354,12 @@ fn open_browser(url: Option<String>) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let dir = exe.parent().ok_or("no exe dir")?;
     let candidates = [
-        dir.join("cove-browser"),                  // bundled next to binary
-        dir.join("../Resources/cove-browser"),     // .app resources (flat)
+        dir.join("cove-browser"),              // bundled next to binary
+        dir.join("../Resources/cove-browser"), // .app resources (flat)
         // .app resources — Tauri maps "../" into a literal _up_ folder
         dir.join("../Resources/_up_/browser/.build/release/cove-browser"),
         dir.join("../../browser/.build/release/cove-browser"), // dev tree
-        PathBuf::from("browser/.build/release/cove-browser"), // dev tree (repo cwd)
+        PathBuf::from("browser/.build/release/cove-browser"),  // dev tree (repo cwd)
     ];
     let bin = candidates
         .iter()
