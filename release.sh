@@ -7,10 +7,17 @@ cd "$(dirname "$0")"
 
 ./ci.sh
 
-# bump version everywhere it lives
+# bump version everywhere it lives (Cargo.lock: only the cove block!)
 sed -i '' "s/^version = \".*\"/version = \"$V\"/" src-tauri/Cargo.toml
 sed -i '' "s/\"version\": \".*\"/\"version\": \"$V\"/" src-tauri/tauri.conf.json
-sed -i '' "s/^version = \".*\"/version = \"$V\"/" src-tauri/Cargo.lock 2>/dev/null || true
+python3 - "$V" <<'EOF'
+import re, sys
+v = sys.argv[1]
+p = "src-tauri/Cargo.lock"
+s = open(p).read()
+s = re.sub(r'(name = "cove"\nversion = ")[^"]+(")', r'\g<1>' + v + r'\g<2>', s, count=1)
+open(p, "w").write(s)
+EOF
 
 (cd src-tauri && cargo tauri build)
 

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Cove</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="shell">
+    <aside id="sidebar">
+      <div id="logo"><span class="mark"></span>Cove</div>
+      <div class="side-label">Favorites</div>
+      <nav id="favorites">
+        <a class="side-item" data-path=""><span class="glyph">🏠</span><span>Home</span></a>
+        <a class="side-item" data-path="Documents"><span class="glyph">📄</span><span>Documents</span></a>
+        <a class="side-item" data-path="Downloads"><span class="glyph">⬇️</span><span>Downloads</span></a>
+        <a class="side-item" data-path="Pictures"><span class="glyph">🖼️</span><span>Pictures</span></a>
+        <a class="side-item" data-path="Notes"><span class="glyph">📝</span><span>Notes</span></a>
+      </nav>
+      <div class="side-label">Library</div>
+      <nav>
+        <a class="side-item" data-special="recents"><span class="glyph">🕘</span><span>Recents</span></a>
+        <a class="side-item" data-special="trash"><span class="glyph">🗑️</span><span>Trash</span></a>
+      </nav>
+      <div id="side-foot">
+        <button id="btn-settings" title="Settings">⚙️</button>
+      </div>
+    </aside>
+
+    <main id="main">
+      <div id="toolbar">
+        <button id="btn-back" title="Back" aria-label="Back">‹</button>
+        <button id="btn-fwd" title="Forward" aria-label="Forward">›</button>
+        <div id="breadcrumbs"></div>
+        <input id="search" placeholder="Search" spellcheck="false" />
+        <div id="viewtoggle">
+          <button data-view="icons" title="Icon view">▦</button>
+          <button data-view="list" title="List view">☰</button>
+          <button data-view="columns" title="Column view">❙</button>
+        </div>
+      </div>
+      <div id="content"></div>
+      <div id="status"></div>
+    </main>
+  </div>
+
+  <div id="ctxmenu" class="hidden"></div>
+  <div id="modal" class="hidden"><div id="modal-card"></div></div>
+  <div id="toast" class="hidden"></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

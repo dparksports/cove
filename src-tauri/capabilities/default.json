@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "Cove main window defaults",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}
