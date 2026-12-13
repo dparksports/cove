@@ -85,11 +85,28 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKDownloadDelegat
 
         if let u = startURL {
             load(u)
-        } else if let start = Bundle.module.url(forResource: "start", withExtension: "html") {
+        } else if let start = Self.startPageURL() {
             webView.loadFileURL(start, allowingReadAccessTo: start.deletingLastPathComponent())
         } else {
             load(URL(string: "https://duckduckgo.com")!)
         }
+    }
+
+    // NEVER touch Bundle.module here: its generated accessor traps (fatalError
+    // → EXC_BREAKPOINT) when the resource .bundle is absent — e.g. running as a
+    // bare binary copied into an app bundle without the .bundle next to it.
+    // That was the crash-on-launch reported from the Internet button / Cmd+N
+    // (both start with no URL argument). Instead: resolve the resource bundle
+    // directly next to the executable, else fall back to the search engine.
+    static func startPageURL() -> URL? {
+        let exeDir = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
+        let direct = exeDir
+            .appendingPathComponent("cove-browser_cove-browser.bundle")
+            .appendingPathComponent("Contents/Resources/start.html")
+        if FileManager.default.fileExists(atPath: direct.path) {
+            return direct
+        }
+        return nil // start page missing → DuckDuckGo home; never trap
     }
 
     deinit {
