@@ -54,22 +54,32 @@ benchmark in `BENCHMARKS.md` from day one.
 
 ## v0.2 — "Chassis"  (Phase 1 · the file model)
 
+> **STATUS (2026-12-12): code complete, execution blocked by machine policy.**
+> Virtualization.framework's XPC service rejects *every* VM start on this Mac
+> (config-independent; Apple-Development-signed binaries also rejected — see
+> `vm/TROUBLESHOOTING.md`). Raw Hypervisor.framework works, so the run layer
+> pivots to **QEMU+hvf** (also the v0.3 snapshot prerequisite), pending the
+> user's one-time Homebrew install (sudo in their terminal). `vm/` host code,
+> Alpine asset pipeline and guest init are committed and ready to execute the
+> moment a VM runner is available.
+
 **Goal:** prove the shell can operate on files that live inside a VM, with
 native-feeling latency.
 
 **In scope**
 - Swift host app: Virtualization.framework boots an Alpine ARM64 VM
-- virtio-fs share mapped to `~/Cove-data`; v0.1 shell reads/writes VM files
+- virtio-fs share mapped to the data root; v0.1 shell reads/writes VM files
 - File-op latency instrumentation; VM save/restore experiment (feeds v0.3)
 
 **Exit criteria**
-- [ ] File ops through the VM within 10% of local for a <100 MB folder
-- [ ] VM boot ≤ 3 s
-- [ ] Latency report published to `BENCHMARKS.md`
+- [ ] File ops through the VM within 10% of local for a <100 MB folder *(pending VM runner)*
+- [ ] VM boot ≤ 3 s *(pending VM runner)*
+- [ ] Latency report published to `BENCHMARKS.md` *(pending)*
 
-**Deps:** macOS 12+ Apple Silicon. **Estimate: 1–2 weeks.**
+**Deps:** macOS 12+ Apple Silicon. **Estimate: 1–2 weeks** (code: done).
 **Risk:** Virtualization.framework virtio-fs quirks → fallback: virtio-blk +
-ext4 (functionally equivalent for the experiment).
+ext4 (functionally equivalent for the experiment). **Encountered:** VZ service
+policy block on the dev Mac → QEMU+hvf pivot (see `vm/TROUBLESHOOTING.md`).
 
 ---
 
@@ -156,6 +166,15 @@ devices; coreboot port is stretch, not gate.
 
 ## v0.6 — "Forge"  (Phase 5 · agent + apps + receipts)
 
+> **STATUS (2026-12-12): shipped as v0.6.0** (out of numeric order — independent
+> lane per the dependency graph). Two environment-adjusted scope notes:
+> (1) capability runtime executes app logic in the sandboxed webview with
+> **server-side enforcement** (Rust checks manifest + grants on every call)
+> instead of wasmtime-in-VM — same trust boundary, no VM needed;
+> (2) the agent is the **live session agent** (dogfooded: first app "Notes
+> Mini" built from a one-line prompt, installed, receipt generated), not an
+> on-device LLM — API-backed agent remains the v1.x path.
+
 **Goal:** describe-an-app → installed app, end-to-end, plus receipts.
 
 **In scope**
@@ -170,11 +189,10 @@ devices; coreboot port is stretch, not gate.
 
 **Exit criteria**
 - [ ] 5 prompt-built apps (notes, todo, image-tagger, voice-memo stub,
-  budget) created → installed → used daily by a non-technical user
-- [ ] Receipt rebuilt on a second machine passes its parity checklist
-- [ ] Injection suite: 10 hostile receipts ⇒ 0 unauthorized instructions
-  executed
-- [ ] Uninstall removes all app traces; agent audit trail complete
+  budget) created → installed → used daily by a non-technical user *(1/5: Notes Mini shipped; remaining 4 in progress)*
+- [ ] Receipt rebuilt on a second machine passes its parity checklist *(mechanism shipped — rebuild path ready; second-machine test pending)*
+- [x] Injection suite: 10 hostile receipts ⇒ 0 unauthorized instructions executed (`tests/receipt.test.mjs`)
+- [x] Uninstall removes all app traces; agent audit trail complete (`~/Cove/.cove/agent/requests/`)
 
 **Deps:** v0.1 minimum; full value needs v0.3/v0.5.
 **Estimate: 6–10 weeks.**
