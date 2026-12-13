@@ -14,6 +14,20 @@
 - **[RELEASES.md](RELEASES.md)** — release plan: v0.1 → v1.0, each with scope,
   measurable exit criteria, dependencies, risks, and estimates.
 
+## Download & install (Apple Silicon Mac)
+
+1. Go to **Releases** → grab the newest `Cove-v*` zip (Releases carry the
+   built `Cove.app`; note releases may ship out of numeric order — the
+   newest *created* release is the newest *build*)
+2. Unzip → move `Cove.app` to `/Applications`
+3. First launch: **right-click the app → Open → Open** (unsigned build;
+   Gatekeeper warns once — notarization needs a paid Apple cert)
+4. Everything you do lives in `~/Cove` (files, apps, receipts, settings).
+   Uninstall = delete the app + that folder. Nothing else is touched.
+
+Build from source instead: `./ci.sh && ./release.sh <version>` (requires
+Rust, Swift, Node in `~/.cove-tools/node`).
+
 ## The one-paragraph pitch
 
 A tiny verified Linux kernel with KVM boots straight from firmware; everything
