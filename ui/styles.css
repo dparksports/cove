@@ -26,6 +26,54 @@ body {
 
 #shell { display: flex; height: 100vh; }
 
+/* ---------------- dock (smartphone-style) ---------------- */
+#dock {
+  position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
+  z-index: 50; display: flex; gap: 6px; padding: 9px 16px;
+  background: rgba(245, 245, 247, 0.82);
+  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--border); border-radius: 22px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.12);
+}
+.dock-btn {
+  display: flex; flex-direction: column; align-items: center; gap: 1px;
+  width: 62px; background: none; border: none; cursor: pointer; border-radius: 14px;
+  padding: 4px 0;
+}
+.dock-btn:hover { background: rgba(0, 0, 0, 0.06); }
+.dock-btn:active { transform: scale(0.94); }
+.dock-glyph { font-size: 23px; line-height: 28px; }
+.dock-label { font-size: 9.5px; color: var(--text-dim); }
+
+/* ---------------- home screen (icon launchpad) ---------------- */
+.home-screen { padding: 42px 24px 110px; }
+.home-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, 112px);
+  gap: 14px; justify-content: center;
+}
+.home-section {
+  grid-column: 1 / -1;
+  font-size: 11px; font-weight: 700; color: var(--text-dim);
+  text-transform: uppercase; letter-spacing: 0.03em;
+  padding: 22px 0 2px; text-align: center;
+}
+.tile { width: 112px; padding: 10px 4px 8px; border-radius: 16px; text-align: center; cursor: pointer; }
+.tile:hover { background: var(--bg-hover); }
+.tile:active { transform: scale(0.96); }
+.tile-glyph {
+  width: 60px; height: 60px; margin: 0 auto 8px; border-radius: 16px;
+  display: flex; align-items: center; justify-content: center; font-size: 32px;
+  background: linear-gradient(160deg, #ffffff, #eef2f8);
+  border: 1px solid #e3e3e8;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+}
+.tile-glyph.app {
+  background: linear-gradient(160deg, var(--accent), #40aaff);
+  border: none;
+  box-shadow: 0 3px 10px rgba(10, 132, 255, 0.35);
+}
+.tile-label { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 /* ---------------- sidebar ---------------- */
 #sidebar {
   width: 208px;

@@ -16,6 +16,7 @@ const $ = (s) => document.querySelector(s);
 const ROW = 30;
 
 const state = {
+  home: true,          // smartphone-style home screen (icon launchpad)
   cwd: '',
   entries: [],
   history: [],
@@ -23,7 +24,7 @@ const state = {
   selected: new Set(), // names within cwd (list/icons views)
   selCol: null,        // selected rel (columns view)
   view: 'list',
-  special: null,       // null | 'recents' | 'trash' | 'search'
+  special: null,       // null | 'apps' | 'recents' | 'trash' | 'search'
   searchHits: [],
   searchQuery: '',
   clipboard: null,     // {op:'copy'|'cut', rel}
@@ -131,6 +132,19 @@ async function load(rel, { push = true } = {}) {
   state.selected.clear();
   state.selCol = null;
   state.special = null;
+  state.home = false;
+  render();
+}
+
+// smartphone home screen — icon launchpad, the startup view
+function goHome() {
+  markPaint();
+  state.home = true;
+  state.special = null;
+  state.selected.clear();
+  state.history = [];
+  state.future = [];
+  state.cwd = '';
   render();
 }
 
@@ -151,10 +165,10 @@ function goForward() {
 }
 
 async function showSpecial(kind) {
+  state.home = false;
   if (kind === 'apps') {
     state.special = 'apps';
     state.selected.clear();
-    renderSidebar();
     await openMyApps();
   } else if (kind === 'recents') {
     state.special = 'recents';
@@ -461,7 +475,10 @@ function menuFor(targetRow) {
 // ------------------------------------------------------------ renderers
 
 function render() {
-  renderSidebar();
+  if (state.home) {
+    renderHomeScreen();
+    return;
+  }
   renderBreadcrumbs();
   const c = $('#content');
   c.onscroll = null;
@@ -484,15 +501,73 @@ function render() {
   }
 }
 
-function renderSidebar() {
-  document.querySelectorAll('.side-item').forEach((el) => {
-    const path = el.dataset.path;
-    const special = el.dataset.special;
-    const active = path !== undefined
-      ? state.special === null && path === state.cwd
-      : state.special === special;
-    el.classList.toggle('active', active);
-  });
+// smartphone-style home screen: icon launchpad, single-click like a phone
+function homeTile(t) {
+  const d = document.createElement('div');
+  d.className = 'tile';
+  d.innerHTML = `<div class="tile-glyph">${t.glyph}</div><div class="tile-label">${esc(t.label)}</div>`;
+  d.onclick = () => {
+    if (t.path) load(t.path);
+    else if (t.kind === 'action') t.fn();
+    else if (t.kind === 'apps') showSpecial('apps');
+    else if (t.kind === 'recents') showSpecial('recents');
+    else if (t.kind === 'trash') showSpecial('trash');
+    else if (t.kind === 'settings') settingsModal();
+  };
+  if (t.path) wireDirDrop(d, t.path); // drop files onto folder tiles
+  return d;
+}
+
+async function renderHomeScreen() {
+  const c = $('#content');
+  c.className = 'home-screen';
+  c.onscroll = null;
+  c.innerHTML = '';
+
+  const FAVORITES = [
+    { glyph: '🌐', label: 'Internet', kind: 'action', fn: () => try_(inv('open_browser', { url: null }), 'Could not launch browser') },
+    { glyph: '📄', label: 'Documents', path: 'Documents' },
+    { glyph: '⬇️', label: 'Downloads', path: 'Downloads' },
+    { glyph: '🖼️', label: 'Pictures', path: 'Pictures' },
+    { glyph: '📝', label: 'Notes', path: 'Notes' },
+    { glyph: '🧩', label: 'My Apps', kind: 'apps' },
+    { glyph: '🕘', label: 'Recents', kind: 'recents' },
+    { glyph: '🗑️', label: 'Trash', kind: 'trash' },
+    { glyph: '⚙️', label: 'Settings', kind: 'settings' },
+  ];
+  const grid = document.createElement('div');
+  grid.className = 'home-grid';
+  for (const t of FAVORITES) grid.appendChild(homeTile(t));
+  c.appendChild(grid);
+
+  const apps = await try_(inv('app_list'), 'Could not list apps');
+  if (apps?.length) {
+    const label = document.createElement('div');
+    label.className = 'home-section';
+    label.textContent = 'Agent Apps';
+    const grid2 = document.createElement('div');
+    grid2.className = 'home-grid';
+    for (const a of apps) {
+      const name = a.manifest?.name ?? a.dir;
+      const cell = document.createElement('div');
+      cell.className = 'tile';
+      cell.innerHTML = `<div class="tile-glyph app">${a.manifest ? '🧩' : '⚠️'}</div><div class="tile-label">${esc(name)}</div>`;
+      cell.onclick = () => launchApp(a);
+      cell.addEventListener('contextmenu', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        window.__coveAppMenu(ev, a);
+      });
+      grid2.appendChild(cell);
+    }
+    c.appendChild(label);
+    c.appendChild(grid2);
+  }
+  const n = apps?.length ?? 0;
+  if (state.home) {
+    // async continuation: don't clobber the status bar if the user navigated away
+    $('#status').textContent = `Home · ${n} app${n === 1 ? '' : 's'} installed`;
+  }
 }
 
 function renderBreadcrumbs() {
@@ -793,21 +868,28 @@ function handleActivate(row) {
 }
 
 function wireEvents() {
-  document.querySelectorAll('.side-item[data-path]').forEach((el) => {
-    el.onclick = () => { colCache.clear(); load(el.dataset.path); };
-    el.addEventListener('dragover', (ev) => ev.preventDefault());
-    el.addEventListener('drop', (ev) => dropInto(el.dataset.path, ev));
-  });
-  document.querySelectorAll('.side-item[data-special]').forEach((el) => {
-    el.onclick = () => {
-      if (el.dataset.special === 'internet') {
-        // launch Cove Browser (WKWebView engine); files stay in the Finder
-        try_(inv('open_browser', { url: null }), 'Could not launch browser');
-        return;
-      }
-      showSpecial(el.dataset.special);
+  // smartphone dock — always reachable, any view
+  document.querySelectorAll('.dock-btn').forEach((b) => {
+    b.onclick = () => {
+      const g = b.dataset.go;
+      if (g === 'internet') try_(inv('open_browser', { url: null }), 'Could not launch browser');
+      else if (g === 'home') goHome();
+      else if (g === 'apps') showSpecial('apps');
+      else if (g === 'trash') showSpecial('trash');
     };
+    // dock trash target accepts drops
+    b.addEventListener('dragover', (ev) => ev.preventDefault());
+    b.addEventListener('drop', (ev) => {
+      if (b.dataset.go === 'trash') {
+        ev.preventDefault();
+        const rel = ev.dataTransfer.getData('application/x-cove-rel');
+        if (rel) {
+          try_(inv('trash_entry', { rel }), 'Trash failed').then((err) => { if (err === null) reload(); });
+        }
+      }
+    });
   });
+
 
   // shell bridges used by the app runtime (ui/apps.js)
   window.__coveToast = toast;
@@ -828,7 +910,7 @@ function wireEvents() {
 
   $('#btn-back').onclick = goBack;
   $('#btn-fwd').onclick = goForward;
-  $('#btn-settings').onclick = settingsModal;
+  // Settings lives on the Home screen grid (sidebar was removed)
 
   document.querySelectorAll('#viewtoggle button').forEach((b) => {
     b.onclick = () => {
@@ -975,6 +1057,7 @@ async function autobench() {
 }
 
 async function doSearch(q) {
+  state.home = false;
   const hits = await try_(inv('search_dir', { rel: state.cwd, query: q }), 'Search failed');
   if (hits === null) return;
   state.special = 'search';
@@ -986,7 +1069,6 @@ async function doSearch(q) {
 
 bootAppState().then((saved) => {
   wireEvents();
-  load('').then(() => {
-    if (!saved || saved.benchDone !== true) autobench();
-  });
+  goHome();
+  if (!saved || saved.benchDone !== true) autobench();
 });
