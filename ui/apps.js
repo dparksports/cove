@@ -4,8 +4,8 @@
 // Trust model: the app runs in a sandboxed iframe (allow-scripts only, no
 // same-origin). Its ONLY path to anything is postMessage → the shell's bridge
 // here, which checks manifest + grants before invoking the enforcing backend.
-import { parseReceipt, capabilityLabel, renderReceipt } from './coveapp.mjs';
-import { esc, slugify } from './core.mjs';
+import { parseReceipt, capabilityLabel, renderReceipt, slugify } from './coveapp.mjs';
+import { esc } from './core.mjs';
 
 const inv = (cmd, args = {}) => window.__TAURI__.core.invoke(cmd, args);
 

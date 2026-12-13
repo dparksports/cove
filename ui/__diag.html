@@ -1,0 +1,91 @@
+<!doctype html>
+<!-- Diagnostic harness: loads the real shell with a stubbed Tauri bridge and
+     records console errors + invoke calls into window.__diag* globals. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>__diag</title>
+  <script>
+    window.__diagErrors = [];
+    window.__diagCalls = [];
+    ['error', 'warn'].forEach(function (k) {
+      var orig = console[k].bind(console);
+      console[k] = function () {
+        window.__diagErrors.push(k + ': ' + Array.from(arguments).map(String).join(' '));
+        orig.apply(console, arguments);
+      };
+    });
+    window.addEventListener('error', function (e) {
+      window.__diagErrors.push('uncaught: ' + e.message + ' @' + e.filename + ':' + e.lineno + ':' + e.colno);
+    });
+    window.addEventListener('unhandledrejection', function (e) {
+      window.__diagErrors.push('unhandledrejection: ' + ((e.reason && e.reason.message) || e.reason));
+    });
+    var canned = {
+      state_load: null,
+      grant_load: {},
+      app_list: [],
+      list_trash: [],
+      list_dir: [
+        { name: 'Welcome.txt', kind: 'file', size: 120, mtime: 1734000000 },
+        { name: 'Documents', kind: 'dir', size: 0, mtime: 1734000000 }
+      ],
+      search_dir: [],
+      open_browser: null
+    };
+    window.__TAURI__ = {
+      core: {
+        invoke: async function (cmd, args) {
+          window.__diagCalls.push(cmd + ' ' + JSON.stringify(args || {}));
+          if (cmd in canned) return canned[cmd];
+          if (cmd === 'open_browser') { window.__diagCalls.push('OPEN_BROWSER_OK'); return null; }
+          throw new Error('stub has no canned response for ' + cmd);
+        }
+      }
+    };
+  </script>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div id="shell">
+    <aside id="sidebar">
+      <div id="logo"><span class="mark"></span>Cove</div>
+      <div class="side-label">Favorites</div>
+      <nav id="favorites">
+        <a class="side-item" data-special="internet"><span class="glyph">🌐</span><span>Internet</span></a>
+        <a class="side-item" data-path=""><span class="glyph">🏠</span><span>Home</span></a>
+        <a class="side-item" data-path="Documents"><span class="glyph">📄</span><span>Documents</span></a>
+        <a class="side-item" data-path="Downloads"><span class="glyph">⬇️</span><span>Downloads</span></a>
+        <a class="side-item" data-path="Pictures"><span class="glyph">🖼️</span><span>Pictures</span></a>
+        <a class="side-item" data-path="Notes"><span class="glyph">📝</span><span>Notes</span></a>
+      </nav>
+      <div class="side-label">Library</div>
+      <nav>
+        <a class="side-item" data-special="apps"><span class="glyph">🧩</span><span>My Apps</span></a>
+        <a class="side-item" data-special="recents"><span class="glyph">🕘</span><span>Recents</span></a>
+        <a class="side-item" data-special="trash"><span class="glyph">🗑️</span><span>Trash</span></a>
+      </nav>
+      <div id="side-foot"><button id="btn-settings">⚙️</button></div>
+    </aside>
+    <main id="main">
+      <div id="toolbar">
+        <button id="btn-back">‹</button>
+        <button id="btn-fwd">›</button>
+        <div id="breadcrumbs"></div>
+        <input id="search" placeholder="Search">
+        <div id="viewtoggle">
+          <button data-view="icons">▦</button>
+          <button data-view="list">☰</button>
+          <button data-view="columns">❙</button>
+        </div>
+      </div>
+      <div id="content"></div>
+      <div id="status"></div>
+    </main>
+  </div>
+  <div id="ctxmenu" class="hidden"></div>
+  <div id="modal" class="hidden"><div id="modal-card"></div></div>
+  <div id="toast" class="hidden"></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
