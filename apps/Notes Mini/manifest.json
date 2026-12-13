@@ -1,0 +1,19 @@
+{
+  "format": "coveapp/v1",
+  "name": "Notes Mini",
+  "version": "1.0.0",
+  "entry": "ui/index.html",
+  "capabilities": ["files:read:.", "files:write:.", "notify"],
+  "prompts": ["a note-taking app with tags"],
+  "purpose": "write, tag, find and edit short notes",
+  "features": ["create", "edit", "delete", "tag", "search"],
+  "data": "notes.json in the app's own data folder",
+  "tests": [
+    "opens without errors",
+    "create a note → appears in the list",
+    "tag a note → searchable by tag",
+    "delete removes the note"
+  ],
+  "builtBy": "cove-agent",
+  "lineage": "original receipt"
+}

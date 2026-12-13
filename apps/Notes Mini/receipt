@@ -1,0 +1,23 @@
+receipt/v1 · Notes Mini · by you · 2026-12-12
+
+[prompts]
+1. "a note-taking app with tags"
+
+[spec]
+purpose : write, tag, find and edit short notes
+features: create · edit · delete · tag · search
+data    : notes.json in the app's own data folder
+capabilities requested: files:read:., files:write:., notify
+
+[ui]
+theme-ref: system · layout: single-column list · accent: author's (discarded on rebuild)
+
+[tests]
+✓ opens without errors
+✓ create a note → appears in the list
+✓ tag a note → searchable by tag
+✓ delete removes the note
+
+[verify]
+build: agent · app-hash: unpinned · signed: you
+[lineage] original receipt, 0 forks

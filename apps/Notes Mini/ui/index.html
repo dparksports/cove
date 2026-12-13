@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Notes Mini</title>
+<style>
+  :root { --accent: #0a84ff; }
+  * { box-sizing: border-box; margin: 0; }
+  body { font: 14px/1.5 -apple-system, BlinkMacSystemFont, sans-serif; color: #1d1d1f; padding: 18px; background: #fafafa; }
+  h1 { font-size: 17px; margin-bottom: 12px; }
+  #new { display: grid; grid-template-columns: 1fr 140px auto; gap: 8px; margin-bottom: 10px; }
+  #new input, #editor input, #editor textarea { font: inherit; padding: 7px 10px; border: 1px solid #d9d9de; border-radius: 8px; outline: none; }
+  #new input:focus, #editor textarea:focus { border-color: var(--accent); }
+  #editor { display: none; grid-template-rows: auto auto auto; gap: 8px; margin: 12px 0; padding: 12px; background: #fff; border: 1px solid #e3e3e8; border-radius: 12px; }
+  #editor textarea { min-height: 90px; resize: vertical; }
+  button { font: inherit; padding: 6px 14px; border-radius: 8px; border: 1px solid #d9d9de; background: #fff; cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  #search { width: 100%; max-width: 340px; padding: 7px 10px; font: inherit; border: 1px solid #d9d9de; border-radius: 8px; margin-bottom: 14px; outline: none; }
+  .note { background: #fff; border: 1px solid #e3e3e8; border-radius: 12px; padding: 10px 14px; margin-bottom: 8px; }
+  .note .t { font-weight: 600; cursor: pointer; }
+  .note .b { color: #555; margin-top: 2px; white-space: pre-wrap; }
+  .note .tags { margin-top: 6px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .tag { font-size: 11px; background: #eef4ff; color: #0a5ecc; padding: 2px 9px; border-radius: 99px; cursor: pointer; }
+  .note .del { float: right; color: #c66; background: none; border: none; cursor: pointer; font-size: 15px; }
+  .empty { color: #86868b; padding: 20px 4px; }
+</style>
+</head>
+<body>
+<h1>📝 Notes Mini</h1>
+<div id="new">
+  <input id="ni-title" placeholder="Note title">
+  <input id="ni-tags" placeholder="tags, comma-sep">
+  <button id="ni-add" class="primary">Add</button>
+</div>
+<div id="editor">
+  <input id="e-title">
+  <textarea id="e-body"></textarea>
+  <div style="display:flex;gap:8px;justify-content:flex-end">
+    <button id="e-del">Delete</button>
+    <button id="e-save" class="primary">Save</button>
+  </div>
+</div>
+<input id="search" placeholder="Search notes and #tags">
+<div id="list"></div>
+<script src="app.js"></script>
+</body>
+</html>

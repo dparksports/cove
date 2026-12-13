@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Todo Mini</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { font: 14px/1.5 -apple-system, BlinkMacSystemFont, sans-serif; color: #1d1d1f; padding: 18px; background: #fafafa; }
+  h1 { font-size: 17px; margin-bottom: 12px; }
+  #add { display: flex; gap: 8px; margin-bottom: 12px; }
+  #add input { flex: 1; font: inherit; padding: 7px 10px; border: 1px solid #d9d9de; border-radius: 8px; outline: none; }
+  button { font: inherit; padding: 6px 14px; border-radius: 8px; border: 1px solid #d9d9de; background: #fff; cursor: pointer; }
+  button.primary { background: #0a84ff; color: #fff; border-color: #0a84ff; }
+  .task { display: flex; align-items: center; gap: 10px; background: #fff; border: 1px solid #e3e3e8; border-radius: 10px; padding: 9px 12px; margin-bottom: 6px; }
+  .task input[type=checkbox] { width: 16px; height: 16px; accent-color: #0a84ff; }
+  .task.done .txt { color: #86868b; text-decoration: line-through; }
+  .task .txt { flex: 1; cursor: default; }
+  .task .del { color: #c66; background: none; border: none; cursor: pointer; font-size: 15px; }
+  #bar { margin-top: 12px; display: flex; justify-content: space-between; align-items: center; color: #86868b; font-size: 12px; }
+  .empty { color: #86868b; padding: 20px 4px; }
+</style>
+</head>
+<body>
+<h1>✅ Todo Mini</h1>
+<div id="add">
+  <input id="txt" placeholder="What needs doing?">
+  <button id="add" class="primary">Add</button>
+</div>
+<div id="list"></div>
+<div id="bar">
+  <span id="count"></span>
+  <button id="clear">Clear completed</button>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

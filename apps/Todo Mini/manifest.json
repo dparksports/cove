@@ -1,0 +1,19 @@
+{
+  "format": "coveapp/v1",
+  "name": "Todo Mini",
+  "version": "1.0.0",
+  "entry": "ui/index.html",
+  "capabilities": ["files:read:.", "files:write:.", "notify"],
+  "prompts": ["a simple todo app with done-checkboxes and a clear-completed button"],
+  "purpose": "keep a short task list with completion states",
+  "features": ["add", "complete", "delete", "clear-completed"],
+  "data": "todos.json in the app's own data folder",
+  "tests": [
+    "opens without errors",
+    "add a task → appears unchecked",
+    "checking marks done and moves it down",
+    "clear completed removes done tasks"
+  ],
+  "builtBy": "cove-agent",
+  "lineage": "fork of Notes Mini receipt (same capability shape, task domain)"
+}
