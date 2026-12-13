@@ -19,6 +19,7 @@ NSLocalizedFailureReason = "Internal Virtualization error."
 | TCC relocation of assets out of `~/Downloads` | No effect |
 | Bash sandbox off (`dangerouslyDisableSandbox`) | No effect |
 | Raw `Hypervisor.framework`: `hv_vm_create(NULL)` | **Succeeds** (probe: `scripts/hvprobe.c`) |
+| **Apple Development signature** (real cert, full chain: Apple Dev → WWDR → Apple Root CA, Team 63YZ2U5D8V, entitlements applied) | **Still fails identically** — signatures ruled out entirely |
 | Machine | Physical Mac16,12 (M4, 10c, 16GB), macOS 27.2.1 |
 | VZ XPC service (`com.apple.Virtualization.VirtualMachine`) | Launches, connects, compiles its sandbox, then errors `breadcrumb 0x73d317ba00000356` and invalidates the peer connection — every attempt, no other diagnostics |
 
