@@ -25,9 +25,14 @@ NSLocalizedFailureReason = "Internal Virtualization error."
 
 ## Conclusion
 
-System-level restriction in the VZ XPC service path on this machine/policy,
-not a code defect. Raw Hypervisor.framework (what QEMU's `hvf` accelerator
-uses) is unaffected.
+System-level restriction in the VZ XPC service path — **not signatures**
+(Apple Development-signed binaries fail identically), **not corporate MDM**
+(no Jamf/Intune/etc; the only profile is a near-empty Screen Time
+family-controls payload `limitWebProxies=false` installed 2026-12-07).
+
+Remaining suspects: (a) Screen Time active on this user account interfering
+with the VZ service, or (b) a macOS 27.2.1 regression in Virtualization.framework.
+Raw Hypervisor.framework (what QEMU's `hvf` accelerator uses) is unaffected.
 
 ## Consequence for the roadmap
 
