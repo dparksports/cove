@@ -5,6 +5,11 @@ target/
 # Node
 node_modules/
 
+# VM boot assets (fetched/assembled, ~50 MB) — rebuild with scripts/fetch-vm-assets.sh
+vm-assets/
+.build/
+.swift-build/
+
 # Generated benchmark lines live under the data root (~/Cove), never in-repo
 *.jsonl
 
