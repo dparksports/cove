@@ -108,22 +108,69 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKDownloadDelegat
     @objc func fieldSubmitted() {
         let raw = urlField.stringValue.trimmingCharacters(in: .whitespaces)
         guard !raw.isEmpty else { return }
-        load(Self.normalize(raw))
+        let (url, fallbackQuery) = Self.normalize(raw)
+        searchFallbackQuery = fallbackQuery
+        load(url)
     }
 
-    // "youtube.com" → https://youtube.com · anything else → DuckDuckGo search
-    static func normalize(_ raw: String) -> URL {
-        let looksLikeURL = !raw.contains(" ") &&
-            (raw.hasPrefix("http://") || raw.hasPrefix("https://") ||
-             raw.hasPrefix("file://") || raw.contains("."))
-        let fallback = URL(string: "https://duckduckgo.com/?q=\(raw.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? raw)")!
-        if looksLikeURL {
-            if raw.hasPrefix("http://") || raw.hasPrefix("https://") || raw.hasPrefix("file://") {
-                return URL(string: raw) ?? fallback
-            }
-            return URL(string: "https://\(raw)") ?? fallback
+    // bare names → canonical hosts: "youtube" works, no .com needed
+    static let hostAliases: [String: String] = [
+        "youtube": "https://www.youtube.com",
+        "yahoo": "https://www.yahoo.com",
+        "gmail": "https://mail.google.com",
+        "google": "https://www.google.com",
+        "wikipedia": "https://www.wikipedia.org",
+        "amazon": "https://www.amazon.com",
+        "github": "https://github.com",
+        "reddit": "https://www.reddit.com",
+        "news": "https://news.ycombinator.com",
+        "maps": "https://maps.google.com",
+        "translate": "https://translate.google.com",
+        "weather": "https://weather.com",
+    ]
+
+    // "youtube.com" → https://youtube.com · bare name → www.<name>.com
+    // (auto-falls back to search if unreachable) · anything else → DuckDuckGo
+    static func normalize(_ raw: String) -> (URL, String?) {
+        let trimmed = raw.trimmingCharacters(in: .whitespaces)
+        let key = trimmed.lowercased()
+        if let alias = hostAliases[key] {
+            return (URL(string: alias)!, nil)
         }
-        return fallback
+        let search = URL(string: "https://duckduckgo.com/?q=\(trimmed.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? trimmed)")!
+        let looksLikeURL = !trimmed.contains(" ") &&
+            (trimmed.hasPrefix("http://") || trimmed.hasPrefix("https://") ||
+             trimmed.hasPrefix("file://") || trimmed.contains("."))
+        if looksLikeURL {
+            if trimmed.hasPrefix("http://") || trimmed.hasPrefix("https://") || trimmed.hasPrefix("file://") {
+                return (URL(string: trimmed) ?? search, nil)
+            }
+            return (URL(string: "https://\(trimmed)") ?? search, nil)
+        }
+        // bare name: try www.<name>.com; on provisional failure → search fallback
+        let hostChars = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyz0123456789-")
+        let isPlainName = !trimmed.isEmpty &&
+            trimmed.lowercased().unicodeScalars.allSatisfy { hostChars.contains($0) }
+        guard isPlainName, let u = URL(string: "https://www.\(trimmed).com") else {
+            return (search, nil)
+        }
+        return (u, trimmed)
+    }
+
+    var searchFallbackQuery: String? = nil
+
+    func webView(_ webView: WKWebView,
+                 didFailProvisionalNavigation navigation: WKNavigation!,
+                 withError error: Error) {
+        if let q = searchFallbackQuery {
+            searchFallbackQuery = nil
+            statusField.stringValue = "\(q).com unreachable — showing search results"
+            var comps = URLComponents(string: "https://duckduckgo.com/search")!
+            comps.queryItems = [URLQueryItem(name: "q", value: q)]
+            load(comps.url!)
+            return
+        }
+        statusField.stringValue = "Failed: \(error.localizedDescription)"
     }
 
     // ---- WKNavigationDelegate

@@ -6,15 +6,23 @@
 
 ## What is Cove for, really?
 
-Not replacing macOS or Windows for power users. Cove is a working answer to a narrow question: *what would a computer look like if it were designed today, for people who only ever browse and keep files — and who have an AI agent available at all times?*
+Four honest answers, in declining order of marketing-safety:
 
-The consequences compound: the desktop **is** the Finder; an **app is a file**; its **recipe is text** (a receipt anyone can rebuild); its **powers are granted in plain language**; the OS **cannot be modified** at runtime, so malware has nothing to persist in; heavy or untrusted things live in **disposable VMs**; and turning on means **restoring a snapshot, not booting**.
+1. **A thesis, demonstrated.** Most of a modern computer's complexity exists to manage software. If apps are files, built from sentences, permissioned in plain language, and shareable as text receipts — then package managers, installers, registries, app stores and DMGs all dissolve. Every part of this repo tests a piece of that claim, and the repo says honestly where it fails.
+
+2. **A security posture, not a feature list.** "Agent builds and runs software on your behalf" is a terrifying product concept unless the trust boundary is structural rather than behavioral. Cove's core pattern: **agent-written code earns no privileges from having been written by the agent.** Immutable image, capability sandbox enforced server-side, hostile-content rejection tested, disposable VMs for heavy/untrusted things.
+
+3. **A vehicle.** A public, multi-language systems project (Rust · Swift · TypeScript) with real CI discipline, real benchmarks, real forensics, and honest release engineering — whatever direction it goes, the artifact carries its own evidence.
+
+4. **Not a macOS or Windows killer — and that's load-bearing.** It targets the enormous slice of computer use that is: browser, files, a few small personal tools. ChromeOS proved that market; HyperCard proved the agent-era dream 35 years early. Cove is what HyperCard would be if the agent and the hypervisor had existed then. Refusing scope *is* the product.
+
+One sentence for a stranger: **a computer you can't break, whose apps you can build by asking, and whose software you can share by copying text.**
 
 ## What works today (Apple Silicon Mac)
 
 | | |
 |---|---|
-| 🌐 Internet | Cove Browser — WebKit engine (Safari-grade HTML/CSS/JS), downloads → `Cove/Downloads` |
+| 🌐 Internet | Cove Browser — WebKit engine (Safari-grade HTML/CSS/JS). **Type `youtube` or `yahoo` — no `.com` needed**; unreachable names auto-fall back to search. Downloads → `Cove/Downloads` |
 | 📄 Files | Full Finder-as-desktop: icon/list/column views, drag & drop, **PDF/image/text previews**, search, Recents, Trash |
 | 🧩 Agent apps | Describe an app → agent builds, tests and installs it → plain-language permission card. Notes Mini & Todo Mini included; receipts make apps shareable as text |
 | 🔐 Security | Immutable-by-design host, capability sandbox enforced server-side, hostile-receipt rejection (tested), `~/Cove` is the only mutable state |
