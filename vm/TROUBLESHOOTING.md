@@ -1,0 +1,38 @@
+# TROUBLESHOOTING — Virtualization.framework blocked on this dev Mac (2026-12-12)
+
+## Symptom
+
+`cove-vm` (Swift + Virtualization.framework) fails at `vm.start` on every
+configuration variant with:
+
+```
+Error Domain=VZErrorDomain Code=1 "The virtual machine failed to start."
+NSLocalizedFailureReason = "Internal Virtualization error."
+```
+
+## What we ruled out
+
+| Probe | Result |
+|---|---|
+| `com.apple.security.virtualization` entitlement | Required even for CLI; ad-hoc codesign fixes validation (errors progress past it) |
+| Config bisect: MID, DISK, MEMMB/CPUS, RAMDISK=0, CMDLINE=0, MINIMAL (no console/fs devices) | **All fail identically** — config-independent |
+| TCC relocation of assets out of `~/Downloads` | No effect |
+| Bash sandbox off (`dangerouslyDisableSandbox`) | No effect |
+| Raw `Hypervisor.framework`: `hv_vm_create(NULL)` | **Succeeds** (probe: `scripts/hvprobe.c`) |
+| Machine | Physical Mac16,12 (M4, 10c, 16GB), macOS 27.2.1 |
+| VZ XPC service (`com.apple.Virtualization.VirtualMachine`) | Launches, connects, compiles its sandbox, then errors `breadcrumb 0x73d317ba00000356` and invalidates the peer connection — every attempt, no other diagnostics |
+
+## Conclusion
+
+System-level restriction in the VZ XPC service path on this machine/policy,
+not a code defect. Raw Hypervisor.framework (what QEMU's `hvf` accelerator
+uses) is unaffected.
+
+## Consequence for the roadmap
+
+- v0.2–v0.4 VM experiments run on **QEMU + hvf** via micromamba (sudo-free,
+  conda-forge) — which was already the v0.3 plan for snapshot mechanics.
+- `vm/` (Swift VZ host) stays: the code is correct against this SDK
+  (API drift documented in git history) and should be retried on
+  unmanaged hardware or after a policy change.
+- Re-test cove-vm with: `vm/run.sh --assets ~/.cove-tools/vm-assets`
