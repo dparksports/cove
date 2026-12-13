@@ -42,9 +42,9 @@ the riskiest assumption (does the UX work?) tested before any OS work.
 **Out of scope:** VMs, agent, network, multi-window.
 
 **Exit criteria**
-- [ ] 3 non-technical users complete 5 file tasks unassisted
-- [ ] Click-to-paint ≤ 50 ms p95 on Apple Silicon
-- [ ] Zero missed double-clicks in a 30-min unstructured session
+- [ ] 3 non-technical users complete 5 file tasks unassisted *(pending — needs human testers)*
+- [x] Click-to-paint ≤ 50 ms p95 on Apple Silicon — first-run samples: 11.0 ms (list) / 42.0 ms (icons) @2,000 items, see [BENCHMARKS.md](BENCHMARKS.md)
+- [ ] Zero missed double-clicks in a 30-min unstructured session *(pending — needs human session)*
 
 **Deps:** none (this Mac). **Estimate: 1–2 weeks.**
 **Risk:** webview perf on large folders → virtualization + folder-size

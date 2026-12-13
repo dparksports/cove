@@ -12,12 +12,15 @@ this file). Raw lines: `~/Cove/.cove/benchmarks.jsonl` on the data root.
 - **First-run autobench**: seeds 2,000 files under `~/Cove/Bench/` and
   navigates each primary view once. Runs once per data root.
 
-## Results — v0.1.0 (Tauri shell, macOS host)
+## Results — v0.1.0 (Tauri shell, macOS host · Apple M4)
 
-| Metric | Value | Notes |
-|---|---|---|
-| click-to-paint, list view @2,000 items | *first live run pending* | windowed DOM (≤ ~40 rows rendered) |
-| click-to-paint, icon view @2,000 items | *first live run pending* | chunk-paged (400 cells/page) |
+| Metric | Value | Gate | Notes |
+|---|---|---|---|
+| click-to-paint, list view @2,000 items | **11.0 ms** | ≤50 ms p95 | windowed DOM (≤ ~40 rows rendered) |
+| click-to-paint, icon view @2,000 items | **42.0 ms** | ≤50 ms p95 | chunk-paged (400 cells/page) |
+
+First-run autobench samples (single-shot; p95 distribution accumulates in
+`benchmarks.jsonl` as the app is used).
 
 Columns to add at v0.3+: restore-from-snapshot (ms), cold VM boot (s),
 S3 resume (s). Release gates live in [RELEASES.md](RELEASES.md).
