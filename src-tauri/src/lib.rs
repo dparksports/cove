@@ -354,8 +354,10 @@ fn open_browser(url: Option<String>) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let dir = exe.parent().ok_or("no exe dir")?;
     let candidates = [
-        dir.join("cove-browser"),              // bundled next to binary
-        dir.join("../Resources/cove-browser"), // .app resources
+        dir.join("cove-browser"),                  // bundled next to binary
+        dir.join("../Resources/cove-browser"),     // .app resources (flat)
+        // .app resources — Tauri maps "../" into a literal _up_ folder
+        dir.join("../Resources/_up_/browser/.build/release/cove-browser"),
         dir.join("../../browser/.build/release/cove-browser"), // dev tree
         PathBuf::from("browser/.build/release/cove-browser"), // dev tree (repo cwd)
     ];
@@ -363,6 +365,16 @@ fn open_browser(url: Option<String>) -> Result<(), String> {
         .iter()
         .find(|p| p.is_file())
         .ok_or("cove-browser binary not found — run: (cd browser && swift build -c release)")?;
+    // bundle resources can lose the execute bit — self-heal before spawn
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Ok(md) = std::fs::metadata(bin) {
+            if md.permissions().mode() & 0o111 == 0 {
+                let _ = std::fs::set_permissions(bin, std::fs::Permissions::from_mode(0o755));
+            }
+        }
+    }
     let mut cmd = std::process::Command::new(bin);
     if let Some(u) = url {
         cmd.arg(u);
