@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760">
+  <defs>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="2" stdDeviation="5" flood-opacity="0.09"/>
+    </filter>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#0A84FF"/>
+    </marker>
+    <marker id="arrowGray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#86868B"/>
+    </marker>
+  </defs>
+
+  <rect width="1200" height="760" rx="24" fill="#F5F5F7"/>
+  <text x="56" y="64" font-family="-apple-system,'SF Pro Display','Helvetica Neue',Arial,sans-serif" font-size="30" font-weight="700" fill="#1D1D1F">Apps are built by the agent — and shared as receipts</text>
+  <text x="56" y="90" font-family="-apple-system,'SF Pro Text','Helvetica Neue',Arial,sans-serif" font-size="15" fill="#86868B">An app is a file in the Finder. Its recipe is text. Its powers are granted by you.</text>
+
+  <!-- Step 1: describe -->
+  <g filter="url(#shadow)">
+    <rect x="56" y="128" width="500" height="128" rx="18" fill="#FFFFFF" stroke="#E3E3E8"/>
+  </g>
+  <circle cx="96" cy="164" r="16" fill="#0A84FF"/>
+  <text x="96" y="170" text-anchor="middle" font-family="-apple-system,'SF Pro Display','Helvetica Neue',Arial,sans-serif" font-size="14" font-weight="700" fill="#FFFFFF">1</text>
+  <text x="124" y="170" font-family="-apple-system,'SF Pro Display','Helvetica Neue',Arial,sans-serif" font-size="17" font-weight="700" fill="#1D1D1F">Describe it — right-click ▸ New App…</text>
+  <rect x="88" y="188" width="440" height="50" rx="12" fill="#F5F5F7"/>
+  <text x="104" y="212" font-family="-apple-system,'SF Pro Text','Helvetica Neue',Arial,sans-serif" font-size="14" fill="#3A3A3C" font-style="italic">“a voice-memo app that transcribes using the GPU”</text>
+  <text x="104" y="230" font-family="-apple-system,'SF Pro Text','Helvetica Neue',Arial,sans-serif" font-size="12" fill="#86868B">…or paste someone else’s receipt/v1 text</text>
+  <line x1="556" y1="192" x2="628" y2="192" stroke="#0A84FF" stroke-width="2.5" marker-end="url(#arrow)"/>
+
+  <!-- Step 2: agent builds + tests -->
+  <g filter="url(#shadow)">
+    <rect x="632" y="128" width="512" height="128" rx="18" fill="#FFFFFF" stroke="#E3E3E8"/>
+  </g>
+  <circle cx="672" cy="164" r="16" fill="#0A84FF"/>
+  <text x="672" y="170" text-anchor="middle" font-family="-apple-system,'SF Pro Display','Helvetica Neue',Arial,sans-serif" font-size="14" font-weight="700" fill="#FFFFFF">2</text>
+  <text x="700" y="170" font-family="-apple-system,'SF Pro Display','Helvetica Neue',Arial,sans-serif" font-size="17" font-weight="700" fill="#1D1D1F">Agent builds, runs and tests it — before you see it</text>
+  <text x="700" y="196" font-family="-apple-system,'SF Pro Text','Helvetica Neue',Arial,sans-serif" font-size="14" fill="#86868B">write manifest + UI + WASM → build → launch → screenshot →</text>
+  <text x="700" y="216" font-family="-apple-system,'SF Pro Text','Helvetica Neue',Arial,sans-serif" font-size="14" fill="#86868B">click through → fix → behavior-parity checklist</text>
+  <text x="700" y="242" font-family="-apple-system,'SF Pro Text','Helvetica Neue',Arial,sans-serif" font-size="12" fill="#86868B">agent code earns no extra privileges: sandboxed like any app</text>
+  <line x1="888" y1="256" x2="888" y2="304" stroke="#0A84FF" stroke-width="2.5" marker-end="url(#arrow)"/>
+
+  <!-- Step 3: permission card -->
+  <g filter="url(#shadow)">
+    <rect x="632" y="308" width="512" height="128" rx="18" fill="#FFFFFF" stroke="#0A84FF" stroke-width="1.5"/>
+  </g>
+  <circle cx="672" cy="344" r="16" fill="#0A84FF"/>
+  <text x="672" y="350" text-anchor="middle" font-family="-apple-system,'SF Pro Display','Helvetica Neue',Arial,sans-serif" font-size="14" font-weight="700" fill="#FFFFFF">3</text>
+  <text x="700" y="350" font-family="-apple-system,'SF Pro Display','Helvetica Neue',Arial,sans-serif" font-size="17" font-weight="700" fill="#1D1D1F">Permission card — plain language, one click</text>
+  <rect x="664" y="368" width="452" height="54" rx="12" fill="#F5F5F7"/>
+  <text x="682" y="390" font-family="-apple-system,'SF Pro Text','Helvetica Neue',Arial,sans-serif" font-size="13" fill="#3A3A3C">🎙️ record audio   📂 read Recordings   ⚡ use the GPU</text>
+  <text x="682" y="410" font-family="-apple-system,'SF Pro Text','Helvetica Neue',Arial,sans-serif" font-size="12" fill="#86868B">enforced server-side, on every call — manifest + your grant</text>
+  <line x1="888" y1="436" x2="888" y2="484" stroke="#0A84FF" stroke-width="2.5" marker-end="url(#arrow)"/>
+
+  <!-- Step 4: installed -->
+  <g filter="url(#shadow)">
+    <rect x="632" y="488" width="512" height="104" rx="18" fill="#FFFFFF" stroke="#E3E3E8"/>
+  </g>
+  <circle cx="672" cy="524" r="16" fill="#30D158"/>
+  <text x="672" y="530" text-anchor="middle" font-family="-apple-system,'SF Pro Display','Helvetica Neue',Arial,sans-serif" font-size="14" font-weight="700" fill="#FFFFFF">4</text>
+  <text x="700" y="524" font-family="-apple-system,'SF Pro Display','Helvetica Neue',Arial,sans-serif" font-size="17" font-weight="700" fill="#1D1D1F">Installed to My Apps — stays conversational</text>
+  <text x="700" y="550" font-family="-apple-system,'SF Pro Text','Helvetica Neue',Arial,sans-serif" font-size="14" fill="#86868B">“Fix with Agent…”, “Add a feature…”, “Explain how this works”</text>
+
+  <!-- receipts loop (left column) -->
+  <g filter="url(#shadow)">
+    <rect x="56" y="292" width="500" height="300" rx="18" fill="#FFFFFF" stroke="#E3E3E8"/>
+  </g>
+  <text x="88" y="330" font-family="-apple-system,'SF Pro Display','Helvetica Neue',Arial,sans-serif" font-size="17" font-weight="700" fill="#1D1D1F">📄 Receipts — the sharing format</text>
+  <text x="88" y="358" font-family="-apple-system,'SF Pro Text','Helvetica Neue',Arial,sans-serif" font-size="14" fill="#86868B">Every app ships a receipt: prompts + distilled spec + tests.</text>
+  <text x="88" y="380" font-family="-apple-system,'SF Pro Text','Helvetica Neue',Arial,sans-serif" font-size="14" fill="#86868B">Plain text — copy it anywhere, paste it into any Cove.</text>
+  <rect x="88" y="400" width="436" height="118" rx="12" fill="#F5F5F7"/>
+  <text x="104" y="424" font-family="Menlo,'SF Mono',monospace" font-size="12" fill="#3A3A3C">receipt/v1 · Voice Memos · by Dana</text>
+  <text x="104" y="444" font-family="Menlo,'SF Mono',monospace" font-size="12" fill="#3A3A3C">[spec]  purpose : record + transcribe</text>
+  <text x="104" y="464" font-family="Menlo,'SF Mono',monospace" font-size="12" fill="#3A3A3C">        caps    : mic, files, gpu</text>
+  <text x="104" y="484" font-family="Menlo,'SF Mono',monospace" font-size="12" fill="#3A3A3C">[tests] ✓ 10s memo → file</text>
+  <text x="104" y="504" font-family="Menlo,'SF Mono',monospace" font-size="12" fill="#3A3A3C">[lineage] original receipt, 0 forks</text>
+  <text x="88" y="548" font-family="-apple-system,'SF Pro Text','Helvetica Neue',Arial,sans-serif" font-size="14" font-weight="600" fill="#0A5ECC">Rebuild = same app, your own look &amp; theme.</text>
+  <text x="88" y="570" font-family="-apple-system,'SF Pro Text','Helvetica Neue',Arial,sans-serif" font-size="13" fill="#86868B">Hostile receipts (10 fixtures) are rejected at validation.</text>
+
+  <!-- loop arrow: step4 back to step1 -->
+  <path d="M 632 540 C 320 700 240 660 200 300" fill="none" stroke="#86868B" stroke-width="2" stroke-dasharray="7 6" marker-end="url(#arrowGray)"/>
+  <text x="150" y="700" font-family="-apple-system,'SF Pro Text','Helvetica Neue',Arial,sans-serif" font-size="13" fill="#86868B">share a receipt → anyone can rebuild it as their own</text>
+
+  <text x="600" y="740" text-anchor="middle" font-family="-apple-system,'SF Pro Text','Helvetica Neue',Arial,sans-serif" font-size="12" fill="#86868B">github.com/dparksports/cove · SPEC.md §6–§8 · Apache-2.0</text>
+</svg>

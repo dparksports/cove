@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="600" viewBox="0 0 1200 600">
+  <defs>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="2" stdDeviation="5" flood-opacity="0.09"/>
+    </filter>
+    <linearGradient id="fastGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#30D158"/>
+      <stop offset="1" stop-color="#0A84FF"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="600" rx="24" fill="#F5F5F7"/>
+  <text x="56" y="64" font-family="-apple-system,'SF Pro Display','Helvetica Neue',Arial,sans-serif" font-size="30" font-weight="700" fill="#1D1D1F">Instant-on — you never wait for a boot</text>
+  <text x="56" y="90" font-family="-apple-system,'SF Pro Text','Helvetica Neue',Arial,sans-serif" font-size="15" fill="#86868B">Three layers. Users only ever experience the first two.</text>
+
+  <!-- Layer 1 -->
+  <g filter="url(#shadow)">
+    <rect x="56" y="128" width="1088" height="118" rx="18" fill="#FFFFFF" stroke="#E3E3E8"/>
+  </g>
+  <circle cx="104" cy="187" r="22" fill="url(#fastGrad)"/>
+  <text x="104" y="194" text-anchor="middle" font-family="-apple-system,'SF Pro Display','Helvetica Neue',Arial,sans-serif" font-size="18" font-weight="700" fill="#FFFFFF">1</text>
+  <text x="148" y="168" font-family="-apple-system,'SF Pro Display','Helvetica Neue',Arial,sans-serif" font-size="19" font-weight="700" fill="#1D1D1F">Sleep resume — the daily “on”</text>
+  <text x="148" y="192" font-family="-apple-system,'SF Pro Text','Helvetica Neue',Arial,sans-serif" font-size="14" fill="#86868B">The machine never powers off in normal use. Lid open / power button = RAM wake.</text>
+  <rect x="900" y="152" width="216" height="46" rx="14" fill="#EAF9F0"/>
+  <text x="1008" y="174" text-anchor="middle" font-family="-apple-system,'SF Pro Display','Helvetica Neue',Arial,sans-serif" font-size="18" font-weight="700" fill="#1D8A3A">100–300 ms</text>
+  <text x="1008" y="192" text-anchor="middle" font-family="-apple-system,'SF Pro Text','Helvetica Neue',Arial,sans-serif" font-size="11" fill="#86868B">99% of “boots”</text>
+
+  <!-- Layer 2 -->
+  <g filter="url(#shadow)">
+    <rect x="56" y="264" width="1088" height="118" rx="18" fill="#FFFFFF" stroke="#E3E3E8"/>
+  </g>
+  <circle cx="104" cy="323" r="22" fill="#0A84FF"/>
+  <text x="104" y="330" text-anchor="middle" font-family="-apple-system,'SF Pro Display','Helvetica Neue',Arial,sans-serif" font-size="18" font-weight="700" fill="#FFFFFF">2</text>
+  <text x="148" y="304" font-family="-apple-system,'SF Pro Display','Helvetica Neue',Arial,sans-serif" font-size="19" font-weight="700" fill="#1D1D1F">Snapshot restore — the VM is never booted</text>
+  <text x="148" y="328" font-family="-apple-system,'SF Pro Text','Helvetica Neue',Arial,sans-serif" font-size="14" fill="#86868B">Full RAM state (Finder already on screen) restores from NVMe in one read. Update? Re-snapshot at 3 AM.</text>
+  <rect x="900" y="288" width="216" height="46" rx="14" fill="#EAF3FF"/>
+  <text x="1008" y="310" text-anchor="middle" font-family="-apple-system,'SF Pro Display','Helvetica Neue',Arial,sans-serif" font-size="18" font-weight="700" fill="#0A5ECC">125–300 ms</text>
+  <text x="1008" y="328" text-anchor="middle" font-family="-apple-system,'SF Pro Text','Helvetica Neue',Arial,sans-serif" font-size="11" fill="#86868B">after crash / update</text>
+
+  <!-- Layer 3 -->
+  <g filter="url(#shadow)">
+    <rect x="56" y="400" width="1088" height="118" rx="18" fill="#FFFFFF" stroke="#E3E3E8"/>
+  </g>
+  <circle cx="104" cy="459" r="22" fill="#FF9F0A"/>
+  <text x="104" y="466" text-anchor="middle" font-family="-apple-system,'SF Pro Display','Helvetica Neue',Arial,sans-serif" font-size="18" font-weight="700" fill="#FFFFFF">3</text>
+  <text x="148" y="440" font-family="-apple-system,'SF Pro Display','Helvetica Neue',Arial,sans-serif" font-size="19" font-weight="700" fill="#1D1D1F">Cold boot — a maintenance event, not a user event</text>
+  <text x="148" y="464" font-family="-apple-system,'SF Pro Text','Helvetica Neue',Arial,sans-serif" font-size="14" fill="#86868B">4 MB kernel (no initramfs, no modules) → static PID1 → crosvm restore. Updates apply overnight, invisibly.</text>
+  <rect x="900" y="424" width="216" height="46" rx="14" fill="#FFF4E5"/>
+  <text x="1008" y="446" text-anchor="middle" font-family="-apple-system,'SF Pro Display','Helvetica Neue',Arial,sans-serif" font-size="18" font-weight="700" fill="#B26A00">≤1.5 s cold</text>
+  <text x="1008" y="464" text-anchor="middle" font-family="-apple-system,'SF Pro Text','Helvetica Neue',Arial,sans-serif" font-size="11" fill="#86868B">coreboot hardware · ~2–8 s retail</text>
+
+  <text x="600" y="566" text-anchor="middle" font-family="-apple-system,'SF Pro Display','Helvetica Neue',Arial,sans-serif" font-size="17" font-weight="600" fill="#1D1D1F">Perceived “on” time: under half a second — on any modern hardware.</text>
+</svg>
