@@ -255,9 +255,29 @@ fileMenu.addItem(newWindow)
 app.mainMenu = mainMenu
 
 extension BrowserController {
+    // Cmd+N: spawn a fresh instance of THIS executable. NSWorkspace.openApplication
+    // refuses bare executables / relative paths ("The application cannot be
+    // opened") — so resolve to an absolute path and use Process instead.
     @objc static func openNewWindow() {
-        let exe = URL(fileURLWithPath: CommandLine.arguments[0])
-        NSWorkspace.shared.openApplication(at: exe, configuration: NSWorkspace.OpenConfiguration())
+        let argPath = CommandLine.arguments[0]
+        var exe = URL(fileURLWithPath: argPath)
+        if !FileManager.default.fileExists(atPath: exe.path) {
+            exe = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+                .appendingPathComponent(argPath)
+        }
+        exe = exe.standardizedFileURL.resolvingSymlinksInPath()
+        let proc = Process()
+        proc.executableURL = exe
+        proc.terminationHandler = { _ in } // reap; no zombies
+        do {
+            try proc.run()
+        } catch {
+            NSAlert(error: error).runModal()
+        }
+    }
+
+    @objc static func currentURLForNewWindow() -> String? {
+        nil // start page; kept as a hook for pass-current-URL later
     }
 }
 
