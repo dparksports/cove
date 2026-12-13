@@ -5,6 +5,8 @@ mod fsops;
 
 use fsops::{EntryMeta, Hit, TextFile};
 use serde_json::Value;
+use std::fs;
+use std::path::{Path, PathBuf};
 
 #[tauri::command]
 fn list_dir(rel: String) -> Result<Vec<EntryMeta>, String> {
@@ -128,6 +130,165 @@ fn bench_seed(count: u32) -> Result<String, String> {
     fsops::bench_seed(&fsops::data_root(), count.min(20_000) as usize)
 }
 
+// ---------------------------------------------------------------- apps (v0.6)
+
+/// List installed app bundles: [{dir, manifest|null, manifestError|null}]
+#[tauri::command]
+fn app_list() -> Result<Vec<Value>, String> {
+    let root = fsops::data_root();
+    let dir = fsops::apps_dir(&root);
+    if !dir.exists() {
+        return Ok(Vec::new());
+    }
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(&dir).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name.starts_with('.') {
+            continue;
+        }
+        let app_dir = dir.join(&name);
+        if !app_dir.is_dir() {
+            continue;
+        }
+        let item = match fsops::read_manifest(&app_dir) {
+            Ok(m) => serde_json::json!({"dir": name, "manifest": m, "manifestError": null}),
+            Err(e) => serde_json::json!({"dir": name, "manifest": null, "manifestError": e}),
+        };
+        out.push(item);
+    }
+    out.sort_by(|a, b| {
+        a["dir"]
+            .as_str()
+            .unwrap_or("")
+            .to_lowercase()
+            .cmp(&b["dir"].as_str().unwrap_or("").to_lowercase())
+    });
+    Ok(out)
+}
+
+/// App-scoped file access. Enforces: manifest capability coverage AND the
+/// user's grant for that capability — server-side, on every call.
+fn app_fs_check(root: &Path, app: &str, action: &str, sub: &str) -> Result<PathBuf, String> {
+    let app_dir = fsops::apps_dir(root).join(app);
+    if !app_dir.is_dir() {
+        return Err("app not installed".into());
+    }
+    let manifest = fsops::read_manifest(&app_dir)?;
+    let caps: Vec<String> = manifest["capabilities"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let slug = fsops::slugify(app);
+    let grants = fsops::grants_load(root);
+    let granted: Vec<String> = grants[&slug]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_default();
+
+    if !fsops::cap_covers(&caps, action, sub) {
+        return Err(format!(
+            "manifest does not grant files:{action} on \"{sub}\""
+        ));
+    }
+    if !fsops::cap_covers(&granted, action, sub) {
+        return Err("permission not granted by user".into());
+    }
+    let base = if sub == "." {
+        fsops::appdata_dir(root, &slug)
+    } else {
+        fsops::appdata_dir(root, &slug).join(sub)
+    };
+    fs::create_dir_all(&base).map_err(|e| e.to_string())?;
+    Ok(base)
+}
+
+#[tauri::command]
+fn app_fs_list(app: String, sub: String) -> Result<Vec<EntryMeta>, String> {
+    let root = fsops::data_root();
+    let base = app_fs_check(&root, &app, "read", &sub)?;
+    fsops::list_entries(&base)
+}
+
+#[tauri::command]
+fn app_fs_read(app: String, sub: String, rel: String) -> Result<TextFile, String> {
+    let root = fsops::data_root();
+    let base = app_fs_check(&root, &app, "read", &sub)?;
+    let p = fsops::resolve(&base, &rel)?;
+    fsops::read_text(&p, 512 * 1024)
+}
+
+#[tauri::command]
+fn app_fs_write(app: String, sub: String, rel: String, content: String) -> Result<(), String> {
+    let root = fsops::data_root();
+    let base = app_fs_check(&root, &app, "write", &sub)?;
+    let p = fsops::resolve(&base, &rel)?;
+    fsops::write_bytes(&p, content.as_bytes())
+}
+
+#[tauri::command]
+fn grant_load() -> Value {
+    fsops::grants_load(&fsops::data_root())
+}
+
+#[tauri::command]
+fn grant_save(v: Value) -> Result<(), String> {
+    fsops::grants_save(&fsops::data_root(), &v)
+}
+
+/// Hand a request to the Cove Agent (requests live under ~/Cove/.cove/agent/).
+#[tauri::command]
+fn app_agent_request(kind: String, payload: Value) -> Result<String, String> {
+    fsops::agent_request(&fsops::data_root(), &kind, &payload)
+}
+
+/// Install an app bundle from a staging folder under ~/Cove (e.g. Inbox/).
+#[tauri::command]
+fn app_install(from_rel: String) -> Result<String, String> {
+    let root = fsops::data_root();
+    let from = fsops::resolve(&root, &from_rel)?;
+    if !from.is_dir() {
+        return Err("app folder not found".into());
+    }
+    // manifest must exist and parse
+    fsops::read_manifest(&from)?;
+    let name = from
+        .file_name()
+        .ok_or("bad folder name")?
+        .to_string_lossy()
+        .to_string();
+    let dest_dir = fsops::apps_dir(&root);
+    fs::create_dir_all(&dest_dir).map_err(|e| e.to_string())?;
+    let dest = fsops::unique_destination(&dest_dir, &name);
+    fs::rename(&from, &dest).map_err(|e| e.to_string())?;
+    Ok(dest.file_name().unwrap().to_string_lossy().to_string())
+}
+
+/// Uninstall: remove bundle + the app's AppData.
+#[tauri::command]
+fn app_uninstall(app: String) -> Result<(), String> {
+    let root = fsops::data_root();
+    let app_dir = fsops::apps_dir(&root).join(&app);
+    if !app_dir.is_dir() {
+        return Err("app not installed".into());
+    }
+    fs::remove_dir_all(&app_dir).map_err(|e| e.to_string())?;
+    let data = fsops::appdata_dir(&root, &fsops::slugify(&app));
+    if data.exists() {
+        fs::remove_dir_all(&data).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -149,6 +310,15 @@ pub fn run() {
             state_save,
             bench_log,
             bench_seed,
+            app_list,
+            app_fs_list,
+            app_fs_read,
+            app_fs_write,
+            grant_load,
+            grant_save,
+            app_agent_request,
+            app_install,
+            app_uninstall,
         ])
         .setup(|_app| {
             fsops::ensure_root(&fsops::data_root())?;

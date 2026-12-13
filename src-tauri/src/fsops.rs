@@ -335,6 +335,94 @@ pub fn search_entries(
     Ok(hits)
 }
 
+// ---------------------------------------------------------------- apps (v0.6)
+
+pub fn apps_dir(root: &Path) -> PathBuf {
+    root.join("Apps")
+}
+
+pub fn appdata_dir(root: &Path, slug: &str) -> PathBuf {
+    root.join("AppData").join(slug)
+}
+
+pub fn slugify(name: &str) -> String {
+    let s: String = name
+        .to_lowercase()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect();
+    let s = s.trim_matches('-').to_string();
+    if s.is_empty() {
+        "app".into()
+    } else {
+        s
+    }
+}
+
+/// Does `caps` grant `action` (read|write) on `rel` (relative to the app's
+/// AppData root)? `files:read:<scope>` covers rel == scope or rel under scope/.
+/// Scope "." is the AppData root and covers everything.
+pub fn cap_covers(caps: &[String], action: &str, rel: &str) -> bool {
+    let prefix = format!("files:{action}:");
+    caps.iter().any(|c| {
+        if let Some(scope) = c.strip_prefix(&prefix) {
+            let scope = scope.trim();
+            return scope == "." || rel == scope || rel.starts_with(&format!("{scope}/"));
+        }
+        false
+    })
+}
+
+pub fn manifest_path(app_dir: &Path) -> PathBuf {
+    app_dir.join("manifest.json")
+}
+
+pub fn read_manifest(app_dir: &Path) -> Result<serde_json::Value, String> {
+    let raw = fs::read(manifest_path(app_dir)).map_err(|e| format!("manifest: {e}"))?;
+    serde_json::from_slice(&raw).map_err(|e| format!("manifest json: {e}"))
+}
+
+pub fn grants_path(root: &Path) -> PathBuf {
+    root.join(HIDDEN_DIR).join("grants.json")
+}
+
+pub fn grants_load(root: &Path) -> serde_json::Value {
+    fs::read(grants_path(root))
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or(serde_json::Value::Null)
+}
+
+pub fn grants_save(root: &Path, v: &serde_json::Value) -> Result<(), String> {
+    let p = grants_path(root);
+    if let Some(parent) = p.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    fs::write(p, serde_json::to_vec_pretty(v).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())
+}
+
+/// Persist an agent request (New App / Fix with Agent). Returns the rel path.
+pub fn agent_request(
+    root: &Path,
+    kind: &str,
+    payload: &serde_json::Value,
+) -> Result<String, String> {
+    let dir = root.join(HIDDEN_DIR).join("agent").join("requests");
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let ts = std::time::SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let name = format!("{ts}-{kind}.json");
+    fs::write(
+        dir.join(&name),
+        serde_json::to_vec_pretty(payload).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(format!("{HIDDEN_DIR}/agent/requests/{name}"))
+}
+
 // ---------------------------------------------------------------- state/bench
 
 pub fn state_path(root: &Path) -> PathBuf {
@@ -531,6 +619,61 @@ mod tests {
         assert_eq!(n, 25);
         let mut seen = BTreeSet::new();
         seen.insert(rel);
+        fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn cap_covers_scopes_correctly() {
+        let caps = vec![
+            "files:read:Recordings".to_string(),
+            "files:write:.".to_string(),
+            "net".to_string(),
+        ];
+        assert!(cap_covers(&caps, "read", "Recordings/a.txt"));
+        assert!(cap_covers(&caps, "read", "Recordings"));
+        assert!(
+            !cap_covers(&caps, "read", "RecordingsX/a.txt"),
+            "prefix must match at path-segment boundary"
+        );
+        let read_only = vec!["files:read:Recordings".to_string()];
+        assert!(
+            !cap_covers(&read_only, "write", "Recordings/a.txt"),
+            "read does not imply write"
+        );
+        assert!(
+            cap_covers(&caps, "write", "anything/here.txt"),
+            "'. covers appdata root"
+        );
+        assert!(
+            !cap_covers(&caps, "read", "net"),
+            "bare caps are not file scopes"
+        );
+    }
+
+    #[test]
+    fn slugify_is_stable() {
+        assert_eq!(slugify("Voice Memos!"), "voice-memos");
+        assert_eq!(slugify("---"), "app");
+    }
+
+    #[test]
+    fn agent_requests_persist() {
+        let root = temp_root("agent");
+        let payload = serde_json::json!({"prompt": "a todo app", "caps": []});
+        let rel = agent_request(&root, "new-app", &payload).unwrap();
+        assert!(root.join(&rel).exists());
+        let raw = fs::read(root.join(&rel)).unwrap();
+        let v: serde_json::Value = serde_json::from_slice(&raw).unwrap();
+        assert_eq!(v["prompt"], "a todo app");
+        fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn grants_roundtrip() {
+        let root = temp_root("grants");
+        let v = serde_json::json!({"notes-mini": ["files:read:.", "notify"]});
+        grants_save(&root, &v).unwrap();
+        assert_eq!(grants_load(&root), v);
         fs::remove_dir_all(&root).ok();
     }
 }
