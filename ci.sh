@@ -5,9 +5,12 @@ cd "$(dirname "$0")"
 
 export PATH="$HOME/.cove-tools/node/bin:$PATH"
 
-echo "▸ js: core logic tests"
+echo "▸ js: logic tests"
 if command -v node >/dev/null 2>&1; then
-  node tests/core.test.mjs
+  for t in tests/*.test.mjs; do
+    echo "  · $t"
+    node "$t"
+  done
 else
   echo "  node not found — skipping JS tests"
 fi
