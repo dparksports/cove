@@ -27,7 +27,7 @@ let blockerJSON = "[" + blockerDomains.map { d in
     return "{\"trigger\":{\"url-filter\":\"\(filter)\"},\"action\":{\"type\":\"block\"}}"
 }.joined(separator: ",") + "]"
 
-final class BrowserController: NSObject, WKNavigationDelegate, WKDownloadDelegate {
+final class BrowserController: NSObject, WKNavigationDelegate, WKDownloadDelegate, NSTextFieldDelegate {
     let window: NSWindow
     let webView: WKWebView
     let urlField: NSTextField
@@ -85,8 +85,11 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKDownloadDelegat
         fwd.bezelStyle = .rounded
         let reload = NSButton(title: "⟳", target: self, action: #selector(reloadPage))
         reload.bezelStyle = .rounded
+        let go = NSButton(title: "→", target: self, action: #selector(fieldSubmitted))
+        go.bezelStyle = .rounded
         urlField.target = self
         urlField.action = #selector(fieldSubmitted)
+        urlField.delegate = self
 
         let container = NSView(frame: rect)
         container.autoresizingMask = [.width, .height]
@@ -94,6 +97,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKDownloadDelegat
         bar.addSubview(back)
         bar.addSubview(fwd)
         bar.addSubview(reload)
+        bar.addSubview(go)
         bar.addSubview(urlField)
         container.addSubview(bar)
         container.addSubview(webView)
@@ -108,7 +112,8 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKDownloadDelegat
             back.frame = NSRect(x: 10, y: 9, width: 34, height: 26)
             fwd.frame = NSRect(x: 46, y: 9, width: 34, height: 26)
             reload.frame = NSRect(x: 82, y: 9, width: 34, height: 26)
-            urlField.frame = NSRect(x: 124, y: 9, width: b.width - 136, height: 26)
+            go.frame = NSRect(x: b.width - 44, y: 9, width: 34, height: 26)
+            urlField.frame = NSRect(x: 124, y: 9, width: b.width - 178, height: 26)
             webView.frame = NSRect(x: 0, y: 20, width: b.width, height: b.height - 64)
             statusField.frame = NSRect(x: 10, y: 3, width: b.width - 20, height: 15)
             progressBar.frame = NSRect(x: 0, y: b.height - 47, width: b.width, height: 4)
@@ -193,6 +198,34 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKDownloadDelegat
         "translate": "https://translate.google.com",
         "weather": "https://weather.com",
     ]
+
+    var aliasTimer: DispatchWorkItem?
+
+    // exact service-name match ("youtube") → its URL, for no-Return auto-go
+    static func aliasTarget(_ raw: String) -> URL? {
+        guard let alias = hostAliases[raw.trimmingCharacters(in: .whitespaces).lowercased()] else {
+            return nil
+        }
+        return URL(string: alias)
+    }
+
+    @objc func controlTextDidChange(_ obj: Notification) {
+        guard (obj.object as? NSTextField) === urlField else { return }
+        let raw = urlField.stringValue.trimmingCharacters(in: .whitespaces)
+        aliasTimer?.cancel()
+        // typing a complete service name ("youtube") opens it after a short
+        // pause — no Return needed. Anything else still waits for Enter/Go.
+        if let url = Self.aliasTarget(raw) {
+            let work = DispatchWorkItem { [weak self] in
+                guard let self = self,
+                      self.urlField.stringValue.trimmingCharacters(in: .whitespaces) == raw else { return }
+                self.searchFallbackQuery = nil
+                self.load(url)
+            }
+            aliasTimer = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
+        }
+    }
 
     // "youtube.com" → https://youtube.com · bare name → www.<name>.com
     // (auto-falls back to search if unreachable) · anything else → DuckDuckGo
