@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cove Browser</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { font: 15px/1.5 -apple-system, BlinkMacSystemFont, sans-serif; color: #1d1d1f;
+         min-height: 100vh; display: flex; flex-direction: column; align-items: center;
+         background: linear-gradient(160deg, #f5f7fb 0%, #eef2f8 100%); padding-top: 9vh; }
+  .mark { width: 56px; height: 56px; border-radius: 14px;
+          background: linear-gradient(160deg, #0a84ff, #40aaff); margin-bottom: 18px; }
+  h1 { font-size: 22px; margin-bottom: 22px; }
+  form { width: min(560px, 86vw); display: flex; gap: 8px; }
+  input { flex: 1; font: inherit; padding: 12px 18px; border: 1px solid #d9d9de;
+          border-radius: 12px; outline: none; background: #fff; }
+  input:focus { border-color: #0a84ff; }
+  button { font: inherit; padding: 12px 22px; border-radius: 12px; border: 0;
+           background: #0a84ff; color: #fff; cursor: pointer; }
+  .links { margin-top: 34px; display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  .links a { display: inline-block; padding: 9px 18px; background: #fff; border: 1px solid #e3e3e8;
+             border-radius: 10px; color: #1d1d1f; text-decoration: none; font-size: 14px; }
+  .links a:hover { border-color: #0a84ff; }
+  p.note { margin-top: 40px; color: #86868b; font-size: 12px; }
+</style>
+</head>
+<body>
+  <div class="mark"></div>
+  <h1>Cove Browser</h1>
+  <form action="https://duckduckgo.com/search" method="get">
+    <input name="q" placeholder="Search the web or type an address" autofocus>
+    <button>Go</button>
+  </form>
+  <div class="links">
+    <a href="https://youtube.com">YouTube</a>
+    <a href="https://mail.google.com">Gmail</a>
+    <a href="https://outlook.live.com">Outlook</a>
+    <a href="https://wikipedia.org">Wikipedia</a>
+    <a href="https://news.ycombinator.com">Hacker News</a>
+  </div>
+  <p class="note">Downloads land in Cove ▸ Downloads. Engine: WebKit (WKWebView).</p>
+</body>
+</html>
