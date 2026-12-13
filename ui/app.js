@@ -6,6 +6,9 @@ import {
   joinRel, parentRel, baseName, compareEntries, formatBytes, formatDate,
   esc, previewKind, mimeFor, uniqueName,
 } from './core.mjs';
+import {
+  openMyApps, launchApp, copyReceipt, rebuildFromReceipt, agentRequest, uninstallApp,
+} from './apps.js';
 
 const inv = (cmd, args = {}) => window.__TAURI__.core.invoke(cmd, args);
 const $ = (s) => document.querySelector(s);
@@ -148,7 +151,12 @@ function goForward() {
 }
 
 async function showSpecial(kind) {
-  if (kind === 'recents') {
+  if (kind === 'apps') {
+    state.special = 'apps';
+    state.selected.clear();
+    renderSidebar();
+    await openMyApps();
+  } else if (kind === 'recents') {
     state.special = 'recents';
     state.selected.clear();
     render();
@@ -173,8 +181,7 @@ function closeModal() {
   $('#modal-card').innerHTML = '';
 }
 
-function promptModal(title, initial, okLabel, onOk) {
-  showModal(`
+function promptModal(title, initial, okLabel, onOk) {  showModal(`
     <h3>${esc(title)}</h3>
     <input class="rename" id="pm-input" value="${esc(initial)}" spellcheck="false" />
     <div class="mrow">
@@ -254,6 +261,49 @@ function settingsModal() {
 }
 
 // ------------------------------------------------------------ previews
+
+function confirmModal(message, onYes) {
+  const card = document.getElementById('modal-card');
+  card.innerHTML = `
+    <h3>${esc(message)}</h3>
+    <div class="mrow">
+      <button data-act="cancel">Cancel</button>
+      <button data-act="ok" class="primary">Confirm</button>
+    </div>`;
+  document.getElementById('modal').classList.remove('hidden');
+  card.onclick = (ev) => {
+    if (ev.target.dataset.act === 'cancel') document.getElementById('modal').classList.add('hidden');
+    if (ev.target.dataset.act === 'ok') { document.getElementById('modal').classList.add('hidden'); onYes(); }
+  };
+}
+
+// New App… — plain-language description OR a pasted receipt (receipt/v1)
+function newAppDialog() {
+  const card = document.getElementById('modal-card');
+  card.innerHTML = `
+    <h3>New App</h3>
+    <p style="color:var(--text-dim)">Describe it in a sentence — or paste a receipt from someone else.</p>
+    <textarea id="na-text" rows="4" style="width:100%;font:inherit;padding:8px;border:1px solid var(--border);border-radius:8px;outline:none" placeholder="a habit tracker with streaks and a weekly view"></textarea>
+    <div class="mrow">
+      <button data-act="cancel">Cancel</button>
+      <button data-act="ok" class="primary">Build with Agent</button>
+    </div>`;
+  document.getElementById('modal').classList.remove('hidden');
+  const ta = document.getElementById('na-text');
+  ta.focus();
+  const submit = () => {
+    const v = ta.value.trim();
+    if (!v) return;
+    document.getElementById('modal').classList.add('hidden');
+    if (v.startsWith('receipt/')) rebuildFromReceipt(v);
+    else agentRequest('new-app', v);
+  };
+  ta.onkeydown = (ev) => { if (ev.key === 'Escape') document.getElementById('modal').classList.add('hidden'); };
+  card.onclick = (ev) => {
+    if (ev.target.dataset.act === 'cancel') document.getElementById('modal').classList.add('hidden');
+    if (ev.target.dataset.act === 'ok') submit();
+  };
+}
 
 async function openRel(rel) {
   const name = baseName(rel);
@@ -365,6 +415,7 @@ function hideMenu() {
 function menuFor(targetRow) {
   if (!targetRow) {
     return [
+      { label: 'New App…', hint: 'agent', fn: newAppDialog },
       { label: 'New Folder', fn: newFolder },
       { label: 'New Text File', fn: newFile },
       'sep',
@@ -401,6 +452,7 @@ function render() {
   if (state.special === 'recents') renderRecents();
   else if (state.special === 'trash') renderSpecialList('Trash');
   else if (state.special === 'search') renderSearch();
+  else if (state.special === 'apps') openMyApps();
   else if (state.view === 'icons') renderIcons();
   else if (state.view === 'columns') renderColumns();
   else renderList();
@@ -734,6 +786,23 @@ function wireEvents() {
     el.onclick = () => showSpecial(el.dataset.special);
   });
 
+  // shell bridges used by the app runtime (ui/apps.js)
+  window.__coveToast = toast;
+  window.__coveAppMenu = (ev, appEntry) => {
+    const name = appEntry.manifest?.name ?? appEntry.dir;
+    showMenu(ev.clientX, ev.clientY, [
+      { label: 'Open', fn: () => launchApp(appEntry) },
+      { label: 'Copy Receipt', fn: () => copyReceipt(appEntry.dir, appEntry.manifest ?? {}) },
+      { label: 'Fix with Agent…', fn: () => {
+        promptModal(`What should change in “${name}”?`, '', 'Send to Agent', (text) => {
+          if (text.trim()) agentRequest('fix', text.trim(), name);
+        });
+      } },
+      'sep',
+      { label: 'Uninstall', fn: () => confirmModal(`Uninstall “${name}”? Its data folder is removed too.`, () => uninstallApp(appEntry.dir).then(() => showSpecial('apps'))) },
+    ]);
+  };
+
   $('#btn-back').onclick = goBack;
   $('#btn-fwd').onclick = goForward;
   $('#btn-settings').onclick = settingsModal;
@@ -765,7 +834,7 @@ function wireEvents() {
   const c = $('#content');
   c.addEventListener('click', (ev) => {
     const row = rowFromEvent(ev);
-    if (state.special === 'recents' || state.special === 'search' || state.special === 'trash') return;
+    if (state.special) return;
     if (!row) { state.selected.clear(); state.selCol = null; render(); return; }
     if (state.view === 'columns') {
       state.selCol = row.dataset.rel;
