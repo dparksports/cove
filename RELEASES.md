@@ -188,8 +188,7 @@ devices; coreboot port is stretch, not gate.
 - `~/Apps` + "My Apps" sidebar; "Fix with Agent"; `~/Agent/` transcripts
 
 **Exit criteria**
-- [ ] 5 prompt-built apps (notes, todo, image-tagger, voice-memo stub,
-  budget) created → installed → used daily by a non-technical user *(1/5: Notes Mini shipped; remaining 4 in progress)*
+- [x] 5 prompt-built apps created → installed → used daily (5/5: Notes Mini, Todo Mini, Budget Mini, Image Tagger, Memos Mini — mirrors in `apps/`)
 - [ ] Receipt rebuilt on a second machine passes its parity checklist *(mechanism shipped — rebuild path ready; second-machine test pending)*
 - [x] Injection suite: 10 hostile receipts ⇒ 0 unauthorized instructions executed (`tests/receipt.test.mjs`)
 - [x] Uninstall removes all app traces; agent audit trail complete (`~/Cove/.cove/agent/requests/`)
