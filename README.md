@@ -55,6 +55,8 @@ One sentence for a stranger: **a computer you can't break, whose apps you can bu
 
 Requires: Rust, Swift, Xcode CLT, Node (local install at `~/.cove-tools/node`), Python 3. VM assets: `./scripts/fetch-vm-assets.sh`.
 
-## License
+---
 
-[Apache-2.0](LICENSE) © 2026 dparksports
+Copyright © 2026 Dan Park.
+Released under the [Apache License 2.0](LICENSE).
+Made with ❤️ in California.
