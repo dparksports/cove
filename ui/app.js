@@ -54,6 +54,15 @@ function toast(msg) {
   toast._t = setTimeout(() => t.classList.add('hidden'), 2400);
 }
 
+// Capability API factory for app iframes (Tier 1/2): the injected app
+// bootstrap calls this with its app dir; enforcement stays server-side.
+window.__coveAppApiFactory = (dir) => ({
+  read: (sub, rel) => inv('app_fs_read', { app: dir, sub, rel }).then((r) => r.content),
+  write: (sub, rel, content) => inv('app_fs_write', { app: dir, sub, rel, content }),
+  list: (sub) => inv('app_fs_list', { app: dir, sub }),
+  notify: (msg) => toast(msg),
+});
+
 function relOf(name) {
   return joinRel(state.cwd, name);
 }

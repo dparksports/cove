@@ -65,7 +65,11 @@ export function validateManifest(m) {
 
 export function capabilityLabel(c) {
   const fm = c.match(FILES_RE);
-  if (fm) return `${CAPABILITIES['files:' + fm[1]].label} in ${fm[2]}`;
+  if (fm) {
+    return fm[2] === '.'
+      ? `${CAPABILITIES['files:' + fm[1]].label} in its own data folder`
+      : `${CAPABILITIES['files:' + fm[1]].label} in ${fm[2]}`;
+  }
   return CAPABILITIES[c]?.label ?? c;
 }
 

@@ -42,3 +42,17 @@ Raw Hypervisor.framework (what QEMU's `hvf` accelerator uses) is unaffected.
   (API drift documented in git history) and should be retried on
   unmanaged hardware or after a policy change.
 - Re-test cove-vm with: `vm/run.sh --assets ~/.cove-tools/vm-assets`
+
+## Tier 3 (2026-12-13): in-page app runtime — capability bridge read fails on some launches
+
+- Verified working: Tier-3 page boots (9 tiles @ 59 ms), OPFS adapter persists
+  (state/grants/apps/notes.json all survive reloads), app install flow works,
+  Notes Mini renders in-page ("No notes yet" state).
+- Open issue: the app's `window.cove.read('.', 'notes.json')` rejects/returns
+  empty on some launches — the seeded note ("hello from Tier 3") exists in
+  OPFS and reads fine from the parent context, but the in-page app shows
+  "No notes yet". Suspected: app script executes before `window.cove` is
+  fully wired in one code path (bootstrap ordering). Debug channels:
+  `window.__coveFrameLog` (iframe phone-home) + `tests/imports.test.mjs`.
+- Browser-automation note: IAB cannot attach into srcdoc/sandboxed frames —
+  verify via in-page log channels, not frame evaluation.

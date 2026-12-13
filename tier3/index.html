@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cove — Tier 3 (browser)</title>
+  <!-- Tier-3 banner: same Finder, browser-tab custody -->
+  <script>
+    // allow-same-origin is REQUIRED: srcdoc frames without it get an opaque
+    // origin and cannot reach the parent's capability factory
+    window.__COVE_TIER3 = false;
+    // diagnostic capture (same idea as ui/__diag.html)
+    window.__diagErrors = [];
+    window.addEventListener('error', function (e) {
+      window.__diagErrors.push('uncaught: ' + e.message + ' @' + e.filename + ':' + e.lineno);
+    });
+    window.addEventListener('unhandledrejection', function (e) {
+      window.__diagErrors.push('unhandledrejection: ' + ((e.reason && e.reason.message) || e.reason));
+    });
+    // boot-time measurement: first .home-screen tile appearance
+    window.__bootStart = performance.now();
+    window.__tilesAt = null;
+    document.addEventListener('DOMContentLoaded', function watch() {
+      const obs = new MutationObserver(function () {
+        if (!window.__tilesAt && document.querySelector('.home-screen .tile')) {
+          window.__tilesAt = performance.now() - window.__bootStart;
+          obs.disconnect();
+        }
+      });
+      obs.observe(document.body, { childList: true, subtree: true });
+    });
+  </script>
+  <!-- OPFS backend implements the Tauri invoke protocol BEFORE the shell loads -->
+  <script src="./cove.js"></script>
+  <script>
+    // Capability API factory for app iframes (Tier 3) — enforced by the same
+    // OPFS adapter commands Tier 1/2 use
+    window.__coveAppApiFactory = (dir) => ({
+      read: (sub, rel) => window.__TAURI__.core.invoke("app_fs_read", { app: dir, sub, rel }).then((r) => r.content),
+      write: (sub, rel, content) => window.__TAURI__.core.invoke("app_fs_write", { app: dir, sub, rel, content }),
+      list: (sub) => window.__TAURI__.core.invoke("app_fs_list", { app: dir, sub }),
+      notify: (msg) => {
+        const el = document.getElementById("status");
+        if (el) { const prev = el.textContent; el.textContent = msg; setTimeout(() => { el.textContent = prev; }, 2000); }
+      },
+    });
+  </script>
+  <link rel="stylesheet" href="../ui/styles.css">
+</head>
+<body>
+  <div id="tier3-banner" style="position:fixed;top:0;left:0;right:0;z-index:200;text-align:center;font-size:11px;color:#86868b;background:#f5f5f7;padding:3px 0;">
+    Tier 3 — browser port · files persist in this browser (OPFS) · engine: your browser's
+  </div>
+  <div id="shell" style="padding-top:22px;box-sizing:border-box;height:100vh;">
+    <main id="main" style="display:flex;flex-direction:column;min-width:0;height:100%;">
+      <div id="toolbar">
+        <button id="btn-back" title="Back" aria-label="Back">‹</button>
+        <button id="btn-fwd" title="Forward" aria-label="Forward">›</button>
+        <div id="breadcrumbs"></div>
+        <input id="search" placeholder="Search" spellcheck="false" />
+        <div id="viewtoggle">
+          <button data-view="icons" title="Icon view">▦</button>
+          <button data-view="list" title="List view">☰</button>
+          <button data-view="columns" title="Column view">❙</button>
+        </div>
+      </div>
+      <div id="content"></div>
+      <div id="status"></div>
+    </main>
+  </div>
+
+  <nav id="dock">
+    <button class="dock-btn" data-go="internet" title="Internet"><span class="dock-glyph">🌐</span><span class="dock-label">Internet</span></button>
+    <button class="dock-btn" data-go="home" title="Home"><span class="dock-glyph">🏠</span><span class="dock-label">Home</span></button>
+    <button class="dock-btn" data-go="apps" title="My Apps"><span class="dock-glyph">🧩</span><span class="dock-label">Apps</span></button>
+    <button class="dock-btn" data-go="trash" title="Trash"><span class="dock-glyph">🗑️</span><span class="dock-label">Trash</span></button>
+  </nav>
+
+  <div id="ctxmenu" class="hidden"></div>
+  <div id="modal" class="hidden"><div id="modal-card"></div></div>
+  <div id="toast" class="hidden"></div>
+
+  <!-- the exact same shell as Tier 1/2 -->
+  <script type="module" src="../ui/app.js"></script>
+</body>
+</html>

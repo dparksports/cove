@@ -23,6 +23,15 @@
     });
     var canned = {
       state_load: { benchDone: true },
+      app_list: [{
+        dir: 'Notes Mini',
+        manifest: {
+          format: 'coveapp/v1', name: 'Notes Mini', version: '1.0.0',
+          entry: 'ui/index.html', capabilities: ['files:read:.', 'files:write:.', 'notify'],
+        },
+        manifestError: null,
+      }],
+      app_fs_read: { content: '{"stub":true}', truncated: false },
       grant_load: {},
       app_list: [],
       list_trash: [],

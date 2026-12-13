@@ -28,7 +28,7 @@ function parseTags(s) {
 }
 
 function render() {
-  var q = document.getElementById('search').value.toLowerCase();
+  var q = document.getElementById('nm-search').value.toLowerCase();
   var list = document.getElementById('list');
   var shown = notes.filter(function (n) {
     if (!q) return true;
@@ -81,7 +81,7 @@ document.getElementById('list').onclick = function (ev) {
     return;
   }
   if (ev.target.classList.contains('tag')) {
-    document.getElementById('search').value = '#' + ev.target.textContent.slice(1);
+    document.getElementById('nm-search').value = '#' + ev.target.textContent.slice(1);
     render();
     return;
   }
@@ -109,6 +109,6 @@ document.getElementById('e-del').onclick = function () {
   save(); render();
 };
 
-document.getElementById('search').oninput = render;
+document.getElementById('nm-search').oninput = render;
 
 load();

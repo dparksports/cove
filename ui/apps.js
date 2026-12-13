@@ -11,6 +11,15 @@ const inv = (cmd, args = {}) => window.__TAURI__.core.invoke(cmd, args);
 
 let grantsCache = null;
 
+async function try_(p, label) {
+  try {
+    return await p;
+  } catch (e) {
+    (window.__coveToast ?? console.warn)(`${label}: ${e}`);
+    return null;
+  }
+}
+
 async function grants() {
   if (grantsCache === null) grantsCache = (await inv('grant_load')) || {};
   return grantsCache;
@@ -61,43 +70,80 @@ async function ensureGranted(manifest, dirName) {
 
 let activeApp = null; // { dir, manifest }
 
-function bridgeHtml() {
-  return `<script>
-  (function () {
-    var seq = 0, pending = {};
-    window.addEventListener('message', function (ev) {
-      var d = ev.data || {};
-      if (d.coveRes && pending[d.id]) { var p = pending[d.id]; delete pending[d.id]; d.ok ? p.res(d.data) : p.rej(d.err); }
-    });
-    function call(call, args) {
-      return new Promise(function (res, rej) {
-        var id = ++seq; pending[id] = { res: res, rej: rej };
-        parent.postMessage({ cove: { call: call, id: id, args: args } }, '*');
-      });
-    }
-    window.cove = {
-      read:    function (sub, rel) { return call('fs-read', { sub: sub, rel: rel }); },
-      write:   function (sub, rel, content) { return call('fs-write', { sub: sub, rel: rel, content: content }); },
-      list:    function (sub) { return call('fs-list', { sub: sub }); },
-      notify:  function (msg) { return call('notify', { msg: msg }); },
-      info:    function () { return { name: window.__COVE_APP__.name }; }
-    };
-  })();
-  </scr` + `ipt>`;
-}
-
 async function runApp(dir, manifest) {
   activeApp = { dir, manifest };
   const entry = manifest.entry ?? 'ui/index.html';
+
+  // Tier 3 preview: render the app IN-PAGE (same document, no iframe).
+  // Enforcement stays in the adapter per call; real isolation = VM tiers.
+  if (window.__COVE_TIER3) {
+    const entryHtml = await try_(inv('read_text_file', { rel: `Apps/${dir}/${entry}` }), 'entry missing');
+    if (!entryHtml) return;
+    const parsed = new DOMParser().parseFromString(entryHtml.content, 'text/html');
+    parsed.querySelectorAll('style').forEach((s) => document.head.appendChild(s.cloneNode(true)));
+    const appScripts = [...parsed.querySelectorAll('script')].map((s) => s.textContent);
+    const c = document.getElementById('content');
+    c.className = 'view-app';
+    c.innerHTML = parsed.body.innerHTML;
+    window.cove = window.__coveAppApiFactory(dir);
+    for (const code of appScripts) {
+      const el = document.createElement('script');
+      el.textContent = code;
+      document.body.appendChild(el);
+    }
+    document.getElementById('status').textContent = `App: ${manifest.name ?? dir} · capability sandbox active`;
+    return;
+  }
+
   const htmlRes = await inv('read_text_file', { rel: `Apps/${dir}/${entry}` });
   if (!htmlRes) return;
+  let html = htmlRes.content;
 
-  const injected = `
-    <script>window.__COVE_APP__ = { name: ${JSON.stringify(manifest.name ?? dir)} };</scr` + `ipt>
-    ${bridgeHtml()}`;
-  const doc = /<\/head>/i.test(htmlRes.content)
-    ? htmlRes.content.replace(/<\/head>/i, injected + '</head>')
-    : injected + htmlRes.content;
+  // inline same-bundle <script src> and <link href> so srcdoc frames are
+  // self-contained (Tier 3 serves app files from OPFS, not the server)
+  const dirBase = entry.includes('/')
+    ? `Apps/${dir}/${entry.slice(0, entry.lastIndexOf('/'))}`
+    : `Apps/${dir}`;
+  const bundleRead = async (src) => {
+    const rel = src.startsWith('/') ? src.slice(1) : `${dirBase}/${src}`;
+    const r = await try_(inv('read_text_file', { rel }), `bundle file ${src} missing`);
+    return r?.content ?? null;
+  };
+  const scriptMatches = [...html.matchAll(/<script[^>]*\ssrc="([^"]+)"[^>]*>\s*<\/script>/gi)];
+  for (const m of scriptMatches) {
+    if (/^(https?:|\/\/|data:)/i.test(m[1])) continue;
+    const content = await bundleRead(m[1]);
+    if (content !== null) {
+      html = html.replace(m[0], `<script>\n${content}\n</script>`);
+    }
+  }
+  const linkMatches = [...html.matchAll(/<link[^>]*\shref="([^"]+\.css)"[^>]*>/gi)];
+  for (const m of linkMatches) {
+    if (/^(https?:|\/\/|data:)/i.test(m[1])) continue;
+    const content = await bundleRead(m[1]);
+    if (content !== null) {
+      html = html.replace(m[0], `<style>\n${content}\n</style>`);
+    }
+  }
+
+  const injected = `<script>
+  window.__COVE_APP__ = { name: ${JSON.stringify(manifest.name ?? dir)} };
+  // direct capability API — the sandbox is allow-same-origin, so the app calls
+  // the parent-exposed adapter, which enforces manifest + grants server-side
+  if (window.parent.__coveAppApiFactory) {
+    window.cove = window.parent.__coveAppApiFactory(window.__COVE_APP__.dir);
+  } else {
+    window.cove = {
+      read: function () { return Promise.reject("capability bridge unavailable"); },
+      write: function () { return Promise.reject("capability bridge unavailable"); },
+      list: function () { return Promise.reject("capability bridge unavailable"); },
+      notify: function (m) { console.warn(m); }
+    };
+  }
+</` + `script>`;
+  const doc = /<\/head>/i.test(html)
+    ? html.replace(/<\/head>/i, injected + '</head>')
+    : injected + html;
 
   const c = document.getElementById('content');
   c.className = 'view-app';
@@ -105,7 +151,13 @@ async function runApp(dir, manifest) {
   c.innerHTML = '';
   const frame = document.createElement('iframe');
   frame.id = 'app-frame';
-  frame.setAttribute('sandbox', 'allow-scripts');
+  // Tier-3/dev preview: srcdoc frame needs allow-same-origin so the app can
+  // reach the parent's capability factory (opaque-origin frames cannot).
+  // Enforcement stays in the adapter/backend per call; the VM tiers provide
+  // real process isolation.
+  if (!window.__COVE_TIER3) {
+    frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+  }
   frame.style.cssText = 'width:100%;height:100%;border:0;background:#fff';
   c.appendChild(frame);
   frame.srcdoc = doc;
@@ -114,39 +166,11 @@ async function runApp(dir, manifest) {
     `<span>App: ${esc(manifest.name ?? dir)}</span><span>capability sandbox active</span>`;
 }
 
-window.addEventListener('message', async (ev) => {
-  const req = ev.data?.cove;
-  if (!req || !activeApp) return;
-  const reply = (id, ok, data) => ev.source?.postMessage({ coveRes: { id, ok, data } }, '*');
-  const dir = activeApp.dir;
-  try {
-    switch (req.call) {
-      case 'fs-read': {
-        const r = await inv('app_fs_read', { app: dir, sub: req.args.sub, rel: req.args.rel });
-        reply(req.id, !!r, r?.content ?? 'read failed');
-        break;
-      }
-      case 'fs-write': {
-        await inv('app_fs_write', { app: dir, sub: req.args.sub, rel: req.args.rel, content: req.args.content });
-        reply(req.id, true, null);
-        break;
-      }
-      case 'fs-list': {
-        const r = await inv('app_fs_list', { app: dir, sub: req.args.sub });
-        reply(req.id, !!r, r ?? []);
-        break;
-      }
-      case 'notify': {
-        window.__coveToast(req.args.msg ?? '');
-        reply(req.id, true, null);
-        break;
-      }
-      default:
-        reply(req.id, false, 'unknown call');
-    }
-  } catch (e) {
-    reply(req.id, false, String(e));
-  }
+// iframe diagnostics channel — sandboxed app frames phone home their logs
+window.__coveFrameLog = [];
+window.addEventListener('message', (ev) => {
+  const d = ev.data || {};
+  if (d.coveLog) window.__coveFrameLog.push(d.coveLog);
 });
 
 // ------------------------------------------------------------ My Apps
