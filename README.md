@@ -24,14 +24,14 @@ One sentence for a stranger: **a computer you can't break, whose apps you can bu
 |---|---|
 | 🌐 Internet | Cove Browser — WebKit engine (Safari-grade HTML/CSS/JS). **Type `youtube` or `yahoo` — no `.com` needed**; unreachable names auto-fall back to search. Downloads → `Cove/Downloads` |
 | 📄 Files | Full Finder-as-desktop: icon/list/column views, drag & drop, **PDF/image/text previews**, search, Recents, Trash |
-| 🧩 Agent apps | Describe an app → agent builds, tests and installs it → plain-language permission card. Notes Mini & Todo Mini included; receipts make apps shareable as text |
+| 🧩 Agent apps | Describe an app → agent builds, tests and installs it → plain-language permission card. Five sample apps ship in `apps/` (Budget Mini, Image Tagger, Memos Mini, Notes Mini, Todo Mini); receipts make apps shareable as text |
 | 🔐 Security | Immutable-by-design host, capability sandbox enforced server-side, hostile-receipt rejection (tested), `~/Cove` is the only mutable state |
 
 **Honest status:** this is the Tier-2 shell preview running on top of macOS. The bare-metal image (own kernel + KVM + disposable VMs), sub-second snapshot-restore boot, GPU broker and unkernel browser port are designed, specified and gated in [`RELEASES.md`](RELEASES.md) — with the completed/missing parts tracked per release, no invented claims.
 
 ## Try it
 
-**[Download from Releases](https://github.com/dparksports/cove/releases)** → unzip → `Cove.app` to `/Applications` → right-click → **Open** (unsigned build; Gatekeeper asks once) → everything lives in `~/Cove`; uninstall = delete app + folder.
+**[Download from Releases](https://github.com/dparksports/cove/releases)** → unzip → `Cove.app` to `/Applications` → right-click → **Open** (unsigned build; Gatekeeper asks once) → everything lives in `~/Cove`; uninstall = delete app + folder. The current macOS asset is `Cove-v0.6.2-macOS-arm64.zip` (Apple Silicon only). Releases also carry a **Tier 3 (web)** build (`Cove-Tier3-web-v0.8.0.zip`) — the same desktop as a static web page, built from `tier3/`.
 
 ## How it's built
 
