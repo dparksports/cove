@@ -37,26 +37,28 @@ if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
   TAG="$V.$n"
 fi
 V="${TAG#v}"
-echo "▸ releasing $TAG"
+# app version is the bare date (valid semver); only the tag carries a sequence
+case "$V" in *.*.*.*) DATE="${V%.*}" ;; *) DATE="$V" ;; esac
+echo "▸ releasing $TAG (app version $DATE)"
+
+# --- version sync: app version = release date, everywhere it lives ------------
+# (before CI, so CI validates exactly the version that ships)
+sed -i '' "s/^version = \".*\"/version = \"$DATE\"/" src-tauri/Cargo.toml
+python3 - "$DATE" <<'EOF'
+import re, sys
+v = sys.argv[1]
+s = open("src-tauri/Cargo.lock").read()
+s = re.sub(r'(name = "cove"\nversion = ")[^"]+(")', r'\g<1>' + v + r'\g<2>', s, count=1)
+open("src-tauri/Cargo.lock", "w").write(s)
+EOF
+sed -i '' "s/\"version\": \".*\"/\"version\": \"$DATE\"/" src-tauri/tauri.conf.json
+grep -q "^version = \"$DATE\"" src-tauri/Cargo.toml \
+  && grep -q "\"version\": \"$DATE\"" src-tauri/tauri.conf.json \
+  && grep -A1 '^name = "cove"$' src-tauri/Cargo.lock | grep -q "version = \"$DATE\"" \
+  || { echo "✗ version sync failed" >&2; exit 1; }
 
 # --- local CI (js tests, fmt, clippy, unit tests, builds) --------------------
 ./ci.sh
-
-# --- version sync: app version = release date, everywhere it lives -----------
-sed -i '' "s/^version = \".*\"/version = \"$V\"/" src-tauri/Cargo.toml
-sed -i '' "s/\"version\": \".*\"/\"version\": \"$V\"/" src-tauri/tauri.conf.json
-python3 - "$V" <<'EOF'
-import re, sys
-v = sys.argv[1]
-p = "src-tauri/Cargo.lock"
-s = open(p).read()
-s = re.sub(r'(name = "cove"\nversion = ")[^"]+(")', r'\g<1>' + v + r'\g<2>', s, count=1)
-open(p, "w").write(s)
-EOF
-grep -q "^version = \"$V\"" src-tauri/Cargo.toml \
-  && grep -q "\"version\": \"$V\"" src-tauri/tauri.conf.json \
-  && grep -A1 '^name = "cove"$' src-tauri/Cargo.lock | grep -q "version = \"$V\"" \
-  || { echo "✗ version sync failed" >&2; exit 1; }
 
 # --- bundle (browser sidecar ships inside Cove.app resources) ----------------
 [ -f browser/.build/release/cove-browser ] || {
@@ -68,6 +70,20 @@ grep -q "^version = \"$V\"" src-tauri/Cargo.toml \
 APP_DIR="$(ls -d src-tauri/target/release/bundle/macos/*.app 2>/dev/null | head -1)"
 [ -n "$APP_DIR" ] || { echo "✗ cargo tauri build produced no .app bundle" >&2; exit 1; }
 
+# --- sign: ad-hoc signature over the whole bundle -------------------------------
+# cargo tauri build leaves only a linker-signed executable (no sealed resources,
+# no _CodeSignature/). A quarantined download of such a bundle makes Gatekeeper
+# report the app as "damaged/incomplete" — the classic incomplete-download
+# symptom. Strip AppleDouble junk (breaks strict verification) and sign the
+# full bundle ad-hoc so Gatekeeper verifies cleanly.
+find "$APP_DIR" \( -name '._*' -o -name '.DS_Store' \) -delete
+# xattrs (provenance etc.) would be re-encoded as AppleDouble entries by ditto
+# and extracted back as unsealed ._ files — strip them before signing
+xattr -cr "$APP_DIR" 2>/dev/null || true
+codesign --force --deep --sign - "$APP_DIR"
+codesign --verify --deep --strict "$APP_DIR" \
+  || { echo "✗ codesign verification failed" >&2; exit 1; }
+
 # --- package -------------------------------------------------------------------
 OUT="build/release"
 mkdir -p "$OUT"
@@ -75,8 +91,9 @@ rm -f "$OUT"/Cove-*.zip "$OUT"/SHA256SUMS-*.txt "$OUT"/NOTES-*.md
 MAC_ZIP="Cove-$TAG-macOS-arm64.zip"
 WEB_ZIP="Cove-Tier3-web-$TAG.zip"
 
-# macOS app: zip with resource fork/metadata preserved (ditto, not zip)
-ditto -c -k --keepParent "$APP_DIR" "$OUT/$MAC_ZIP"
+# --norsrc: no AppleDouble entries (they extract as unsealed ._ files and
+# break the bundle signature's sealed-resource verification)
+ditto -c -k --norsrc --keepParent "$APP_DIR" "$OUT/$MAC_ZIP"
 
 # Tier 3 (web) build: the exact import closure of tier3/index.html
 #   tier3/index.html -> ./cove.js + ../ui/app.js + ../ui/styles.css
@@ -86,7 +103,8 @@ rm -rf "$STAGE"
 mkdir -p "$STAGE/tier3" "$STAGE/ui"
 cp tier3/index.html tier3/cove.js "$STAGE/tier3/"
 cp ui/app.js ui/apps.js ui/core.mjs ui/coveapp.mjs ui/styles.css "$STAGE/ui/"
-ditto -c -k --keepParent "$STAGE" "$OUT/$WEB_ZIP"
+find "$STAGE" \( -name '._*' -o -name '.DS_Store' \) -delete
+ditto -c -k --norsrc --keepParent "$STAGE" "$OUT/$WEB_ZIP"
 rm -rf "$STAGE"
 
 ( cd "$OUT" && shasum -a 256 "$MAC_ZIP" "$WEB_ZIP" > "SHA256SUMS-$TAG.txt" )
@@ -108,7 +126,9 @@ cat > "$NOTES" <<EOF
 Cove $TAG
 
 **macOS (Apple Silicon):** download \`$MAC_ZIP\`, unzip, move \`Cove.app\` to /Applications,
-right-click → **Open** (unsigned build; Gatekeeper asks once). Verify the download is complete:
+then open it once (ad-hoc signed build): right-click → **Open**, or on newer macOS
+System Settings → Privacy & Security → **Open Anyway**. If macOS ever reports the app
+"damaged", re-download and verify checksums first — a mismatch means a partial download:
 
     shasum -a 256 -c SHA256SUMS-$TAG.txt
 
