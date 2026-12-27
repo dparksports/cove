@@ -33,8 +33,8 @@ if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
     exit 1
   fi
   n=2
-  while git rev-parse -q --verify "refs/tags/$V.$n" >/dev/null; do n=$((n+1)); done
-  TAG="$V.$n"
+  while git rev-parse -q --verify "refs/tags/v$V.$n" >/dev/null; do n=$((n+1)); done
+  TAG="v$V.$n"
 fi
 V="${TAG#v}"
 # app version is the bare date (valid semver); only the tag carries a sequence
@@ -151,9 +151,10 @@ if [ "${COVE_RELEASE_PRUNE:-1}" = "1" ]; then
   KEEP="$OUT/KEEP-$TAG.txt"
   : > "$RL"
 
-  # release-bearing date tags with (day, seq, tag)
+  # release-bearing date tags with (day, seq, tag); include the just-published
+  # TAG so today's keeper is the newest release — a same-day re-cut must
+  # supersede (and prune) the older release from the same day
   for t in $(git tag --list | grep -E '^v20[0-9]{2}\.[0-9]{2}\.[0-9]{2}(\.[0-9]+)?$' || true); do
-    [ "$t" = "$TAG" ] && continue
     d=$(printf '%s\n' "$t" | sed -E 's/^v([0-9]{4}\.[0-9]{2}\.[0-9]{2}).*/\1/')
     s=$(printf '%s\n' "$t" | sed -nE 's/^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.([0-9]+)$/\1/p')
     s=${s:-0}
