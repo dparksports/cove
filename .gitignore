@@ -13,5 +13,8 @@ vm-assets/
 # Generated benchmark lines live under the data root (~/Cove), never in-repo
 *.jsonl
 
+# Release packaging artifacts (zips, checksums, release notes) — produced by release.sh
+build/
+
 # macOS
 .DS_Store

@@ -10,6 +10,12 @@
 - **Every release produces:** signed artifact(s) · updated `BENCHMARKS.md`
   (click-to-paint, restore, boot) · a 60-second demo GIF · changelog with
   known issues.
+- **Date versions, one release per day.** `./release.sh` derives the version from the
+  release day (`vYYYY.MM.DD`; same-day re-cuts auto-increment to `.N`), syncs it into
+  `Cargo.toml` / `tauri.conf.json` / `Cargo.lock`, builds and uploads every asset it
+  tags (`Cove-v<date>-macOS-arm64.zip`, `Cove-Tier3-web-v<date>.zip`,
+  `SHA256SUMS-<tag>.txt`), then deletes older releases so the Releases page keeps
+  exactly one release per day (the newest).
 - **Estimates are effort, not calendar** — assuming one engineer pairing with
   an AI agent at current velocity. Multiply by your availability factor.
   Total program: **≈ 6–12 months** end-to-end; shorter with parallel lanes.

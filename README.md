@@ -31,7 +31,7 @@ One sentence for a stranger: **a computer you can't break, whose apps you can bu
 
 ## Try it
 
-**[Download from Releases](https://github.com/dparksports/cove/releases)** → unzip → `Cove.app` to `/Applications` → right-click → **Open** (unsigned build; Gatekeeper asks once) → everything lives in `~/Cove`; uninstall = delete app + folder. The current macOS asset is `Cove-v0.6.2-macOS-arm64.zip` (Apple Silicon only). Releases also carry a **Tier 3 (web)** build (`Cove-Tier3-web-v0.8.0.zip`) — the same desktop as a static web page, built from `tier3/`.
+**[Download from Releases](https://github.com/dparksports/cove/releases)** → unzip → `Cove.app` to `/Applications` → right-click → **Open** (unsigned build; Gatekeeper asks once) → everything lives in `~/Cove`; uninstall = delete app + folder. Releases are date-versioned, packaged automatically, and pruned to **one release per day** (the newest): `Cove-v<date>-macOS-arm64.zip` (Apple Silicon only; verify with the attached `SHA256SUMS-<tag>.txt`) plus a **Tier 3 (web)** build (`Cove-Tier3-web-v<date>.zip`) — the same desktop as a static web page, built from `tier3/`.
 
 ## How it's built
 
